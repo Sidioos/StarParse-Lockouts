@@ -66,7 +66,7 @@ public class LockoutPresenter implements Initializable {
 	private static final String SORT_ASC_ARROW = "\u25B2";
 	private static final String SORT_DESC_ARROW = "\u25BC";
 	private static final double CHAR_WIDTH = 200;
-	private static final double OP_WIDTH = 102;
+	private static final double OP_WIDTH = 140;
 	private static final DateTimeFormatter LAST_SEEN_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter RESET_LOCAL_FMT = DateTimeFormatter.ofPattern("EEE h:mm a z", Locale.ENGLISH);
@@ -464,8 +464,10 @@ public class LockoutPresenter implements Initializable {
 			final Label name = new Label(op.name + (opSortActive ? " " + sortArrow() : ""));
 			name.getStyleClass().add("lockout-header-name");
 			name.setWrapText(true);
-			name.setPrefWidth(opWidth - 24);
-			name.setMaxWidth(opWidth - 24);
+			final double nameWidth = opWidth - 24 - (lockedCounts[oi] > 0 ? 22 : 0);
+			name.setMinWidth(0);
+			name.setPrefWidth(nameWidth);
+			name.setMaxWidth(nameWidth);
 			top.getChildren().add(name);
 			if (lockedCounts[oi] > 0) {
 				final Label count = new Label(String.valueOf(lockedCounts[oi]));
