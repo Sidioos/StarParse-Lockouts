@@ -39,7 +39,7 @@ import java.util.Set;
  */
 public final class LockoutService {
 
-	/** SWTOR weekly/daily reset hour, UTC. 12:00 UTC is 5:00 AM Mountain Standard Time. */
+	/** SWTOR weekly/daily reset hour, UTC (12:00 UTC). */
 	public static final int RESET_HOUR_UTC = 12;
 	public static final DayOfWeek WEEKLY_RESET_DAY = DayOfWeek.TUESDAY;
 

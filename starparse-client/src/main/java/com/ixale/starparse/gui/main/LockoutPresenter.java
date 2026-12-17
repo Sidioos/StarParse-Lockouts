@@ -45,6 +45,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.TimeZone;
 
 /**
  * Lockouts tab: character roster x operation matrix, one segmented bar per
@@ -59,6 +60,9 @@ public class LockoutPresenter implements Initializable {
 	private static final List<String> TIERS = Arrays.asList("story", "veteran", "master");
 	private static final DateTimeFormatter LAST_SEEN_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+	private static final DateTimeFormatter RESET_LOCAL_FMT = DateTimeFormatter.ofPattern("EEE h:mm a z", Locale.ENGLISH);
+	private static final DateTimeFormatter RESET_UTC_TOOLTIP_FMT = DateTimeFormatter.ofPattern("EEE MMM d, HH:mm", Locale.ENGLISH);
+	private static final DateTimeFormatter RESET_LOCAL_TOOLTIP_FMT = DateTimeFormatter.ofPattern("EEE MMM d, h:mm a z", Locale.ENGLISH);
 
 	@FXML
 	private VBox root;
@@ -111,6 +115,7 @@ public class LockoutPresenter implements Initializable {
 
 	/** Called when the Lockouts tab becomes visible. Starts the first scan lazily. */
 	public void onShown() {
+		updateResetClock();
 		if (!scannedOnce && !scanning) {
 			refresh();
 		}
@@ -165,7 +170,7 @@ public class LockoutPresenter implements Initializable {
 					scannedOnce = true;
 					scanning = false;
 					refreshButton.setDisable(false);
-					final ZonedDateTime at = Instant.ofEpochMilli(result.scannedAtUtcMs).atZone(ZoneId.systemDefault());
+					final ZonedDateTime at = Instant.ofEpochMilli(result.scannedAtUtcMs).atZone(configuredZone());
 					statusLabel.setText(result.logFiles + " logs");
 					Tooltip.install(statusLabel, new Tooltip("Scanned " + result.logFiles + " combat logs from " + result.logDirectory + " at " + CLOCK_FMT.format(at)));
 					updateResetClock();
@@ -185,17 +190,37 @@ public class LockoutPresenter implements Initializable {
 		t.start();
 	}
 
+	private ZoneId configuredZone() {
+		if (config != null) {
+			final String id = config.getTimezone();
+			if (id != null && !id.isEmpty()) {
+				try {
+					return ZoneId.of(id);
+				} catch (Exception ignored) {
+					try {
+						return TimeZone.getTimeZone(id).toZoneId();
+					} catch (Exception ignoredAgain) {
+					}
+				}
+			}
+		}
+		return ZoneId.systemDefault();
+	}
+
 	private void updateResetClock() {
 		final long now = System.currentTimeMillis();
 		final long weekly = LockoutService.nextReset(now, true, LockoutService.RESET_HOUR_UTC);
 		final long daily = LockoutService.nextReset(now, false, LockoutService.RESET_HOUR_UTC);
-		final ZoneId zone = ZoneId.systemDefault();
-		final ZonedDateTime weeklyAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(weekly), zone);
-		final String weeklyText = String.format("%s %s", CLOCK_FMT.format(weeklyAt), weeklyAt.getZone().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH));
-		final ZonedDateTime dailyAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(daily), zone);
-		final String dailyText = String.format("%s %s", CLOCK_FMT.format(dailyAt), dailyAt.getZone().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH));
-		resetLabel.setText("Weekly: Tue " + formatUtcHour() + " UTC (" + weeklyText + ") - " + LockoutService.formatRemaining(weekly, now)
-				+ "  |  Story daily (" + dailyText + ") - " + LockoutService.formatRemaining(daily, now));
+		final ZoneId zone = configuredZone();
+		final String utcTime = formatUtcHour() + " UTC";
+		final ZonedDateTime weeklyLocal = Instant.ofEpochMilli(weekly).atZone(zone);
+		final ZonedDateTime dailyLocal = Instant.ofEpochMilli(daily).atZone(zone);
+		resetLabel.setText("Weekly reset (VM/NiM): Tue " + utcTime + " = " + RESET_LOCAL_FMT.format(weeklyLocal)
+				+ " [" + zone.getId() + "] - in " + LockoutService.formatRemaining(weekly, now)
+				+ "\nDaily reset (Story): " + utcTime + " = " + RESET_LOCAL_FMT.format(dailyLocal)
+				+ " - in " + LockoutService.formatRemaining(daily, now));
+		Tooltip.install(resetLabel, new Tooltip("Reset times are shown in UTC and in " + zone.getId()
+				+ ", the timezone selected in Settings -> Timezone."));
 	}
 
 	private static String formatUtcHour() {
@@ -323,7 +348,7 @@ public class LockoutPresenter implements Initializable {
 			final Label name = new Label(row.name);
 			name.getStyleClass().add("lockout-char-name");
 			final Label seen = new Label(row.lastSeenUtcMs > 0
-					? "Last seen " + LAST_SEEN_FMT.format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(row.lastSeenUtcMs), ZoneId.systemDefault()))
+					? "Last seen " + LAST_SEEN_FMT.format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(row.lastSeenUtcMs), configuredZone()))
 					: "Never logged");
 			seen.getStyleClass().add("lockout-last-seen");
 			charCell.getChildren().addAll(name, seen);
@@ -410,11 +435,12 @@ public class LockoutPresenter implements Initializable {
 		bar.getChildren().add(segments);
 
 		final String tierName = "story".equals(lock.tier) ? "Story" : ("veteran".equals(lock.tier) ? "Veteran" : "Master");
-		final ZonedDateTime expiry = ZonedDateTime.ofInstant(Instant.ofEpochMilli(lock.expiresUtcMs), ZoneId.systemDefault());
+		final ZonedDateTime expiryUtc = ZonedDateTime.ofInstant(Instant.ofEpochMilli(lock.expiresUtcMs), ZoneOffset.UTC);
+		final ZonedDateTime expiryLocal = ZonedDateTime.ofInstant(Instant.ofEpochMilli(lock.expiresUtcMs), configuredZone());
 		final String tip = lock.operation.name + " | " + tierName + "\n"
 				+ lock.lockedBosses.size() + "/" + lock.totalBosses + " locked: " + String.join(", ", lock.lockedBosses) + "\n"
 				+ "Resets in " + LockoutService.formatRemaining(lock.expiresUtcMs, System.currentTimeMillis())
-				+ " (" + LAST_SEEN_FMT.format(expiry) + ")";
+				+ " (" + RESET_UTC_TOOLTIP_FMT.format(expiryUtc) + " UTC = " + RESET_LOCAL_TOOLTIP_FMT.format(expiryLocal) + ")";
 		Tooltip.install(bar, new Tooltip(tip));
 		return bar;
 	}

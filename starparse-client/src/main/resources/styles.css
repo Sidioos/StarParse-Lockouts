@@ -1007,12 +1007,13 @@ Text {
 }
 
 .lockout-reset {
-    -fx-font-size: .88em;
+    -fx-font-size: .82em;
     -fx-text-fill: -fx-soft-text;
+    -fx-line-spacing: 1px;
 }
 
 .lockout-status {
-    -fx-font-size: .88em;
+    -fx-font-size: .82em;
     -fx-text-fill: -fx-dark-text-color;
 }
 
