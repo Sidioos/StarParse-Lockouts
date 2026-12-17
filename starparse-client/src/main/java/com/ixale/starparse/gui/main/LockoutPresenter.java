@@ -31,7 +31,9 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -105,9 +107,14 @@ public class LockoutPresenter implements Initializable {
 	@FXML
 	private Label resetLabel, statusLabel;
 	@FXML
+	private StackPane headerPane;
+	@FXML
+	private GridPane headerGrid;
+	@FXML
 	private ScrollPane matrixScroll;
 	@FXML
 	private GridPane matrixGrid;
+	private final Rectangle headerClip = new Rectangle();
 
 	private final LockoutService service = new LockoutService();
 	private Config config;
@@ -144,8 +151,17 @@ public class LockoutPresenter implements Initializable {
 		clock = new Timeline(new KeyFrame(Duration.seconds(30), e -> updateResetClock()));
 		clock.setCycleCount(Timeline.INDEFINITE);
 		clock.play();
+		if (headerPane != null) {
+			headerPane.setClip(headerClip);
+			headerClip.widthProperty().bind(headerPane.widthProperty());
+			headerClip.heightProperty().bind(headerPane.heightProperty());
+		}
 		if (matrixScroll != null) {
-			matrixScroll.viewportBoundsProperty().addListener((obs, oldBounds, newBounds) -> updateMatrixWidth());
+			matrixScroll.viewportBoundsProperty().addListener((obs, oldBounds, newBounds) -> {
+				updateMatrixWidth();
+				syncHeaderScroll();
+			});
+			matrixScroll.hvalueProperty().addListener((obs, oldValue, newValue) -> syncHeaderScroll());
 		}
 
 		showPlaceholder("Select the Lockouts tab to scan your combat logs.");
@@ -367,6 +383,11 @@ public class LockoutPresenter implements Initializable {
 		matrixGrid.getChildren().clear();
 		matrixGrid.getColumnConstraints().clear();
 		matrixGrid.getRowConstraints().clear();
+		if (headerGrid != null) {
+			headerGrid.getChildren().clear();
+			headerGrid.getColumnConstraints().clear();
+			headerGrid.getRowConstraints().clear();
+		}
 		final Label label = new Label(message);
 		label.getStyleClass().add("lockout-empty");
 		matrixGrid.add(label, 0, 0);
@@ -416,17 +437,22 @@ public class LockoutPresenter implements Initializable {
 		matrixGrid.getChildren().clear();
 		matrixGrid.getColumnConstraints().clear();
 		matrixGrid.getRowConstraints().clear();
+		headerGrid.getChildren().clear();
+		headerGrid.getColumnConstraints().clear();
+		headerGrid.getRowConstraints().clear();
 
 		final double charWidth = CHAR_WIDTH;
 		final double opWidth = OP_WIDTH;
-		matrixGrid.getColumnConstraints().add(fixedColumn(charWidth));
-		for (int i = 0; i < ops.size(); i++) {
-			matrixGrid.getColumnConstraints().add(fixedColumn(opWidth));
+		for (final GridPane grid : new GridPane[]{headerGrid, matrixGrid}) {
+			grid.getColumnConstraints().add(fixedColumn(charWidth));
+			for (int i = 0; i < ops.size(); i++) {
+				grid.getColumnConstraints().add(fixedColumn(opWidth));
+			}
+			final ColumnConstraints fillerColumn = new ColumnConstraints();
+			fillerColumn.setMinWidth(0);
+			fillerColumn.setHgrow(Priority.ALWAYS);
+			grid.getColumnConstraints().add(fillerColumn);
 		}
-		final ColumnConstraints fillerColumn = new ColumnConstraints();
-		fillerColumn.setMinWidth(0);
-		fillerColumn.setHgrow(Priority.ALWAYS);
-		matrixGrid.getColumnConstraints().add(fillerColumn);
 
 		// header row
 		final boolean charSortActive = sortOperationAreaId == null;
@@ -440,7 +466,7 @@ public class LockoutPresenter implements Initializable {
 		charHeader.setMaxHeight(Double.MAX_VALUE);
 		charHeader.setOnMouseClicked(e -> handleCharacterSort());
 		Tooltip.install(charHeader, new Tooltip("Click to sort by character name (A-Z / Z-A)"));
-		matrixGrid.add(charHeader, 0, 0);
+		headerGrid.add(charHeader, 0, 0);
 		final Label headerFiller = new Label();
 		headerFiller.getStyleClass().add("lockout-header-cell");
 		headerFiller.setMinWidth(0);
@@ -449,7 +475,7 @@ public class LockoutPresenter implements Initializable {
 		GridPane.setHgrow(headerFiller, Priority.ALWAYS);
 		GridPane.setFillWidth(headerFiller, true);
 		GridPane.setFillHeight(headerFiller, true);
-		matrixGrid.add(headerFiller, ops.size() + 1, 0);
+		headerGrid.add(headerFiller, ops.size() + 1, 0);
 
 		final int[] lockedCounts = new int[ops.size()];
 		for (int oi = 0; oi < ops.size(); oi++) {
@@ -497,7 +523,7 @@ public class LockoutPresenter implements Initializable {
 			cell.getChildren().addAll(top, sub);
 			final Tooltip tip = new Tooltip(operationTooltip(op) + "\nClick to sort by full/empty lockouts");
 			Tooltip.install(cell, tip);
-			matrixGrid.add(cell, oi + 1, 0);
+			headerGrid.add(cell, oi + 1, 0);
 		}
 
 		if (rows.isEmpty()) {
@@ -508,14 +534,14 @@ public class LockoutPresenter implements Initializable {
 							: "No active lockouts" + (query.isEmpty() ? " for the selected modes." : " match your search.")));
 			empty.getStyleClass().add("lockout-empty");
 			empty.setPadding(new Insets(28, 16, 28, 16));
-			matrixGrid.add(empty, 0, 1, ops.size() + 1, 1);
+			matrixGrid.add(empty, 0, 0, ops.size() + 1, 1);
 			updateMatrixWidth();
 			return;
 		}
 
 		for (int ri = 0; ri < rows.size(); ri++) {
 			final CharacterRow row = rows.get(ri);
-			final int gridRow = ri + 1;
+			final int gridRow = ri;
 
 			final VBox charCell = new VBox(1);
 			charCell.getStyleClass().add("lockout-char-cell");
@@ -604,10 +630,27 @@ public class LockoutPresenter implements Initializable {
 		final double contentWidth = CHAR_WIDTH + snapshot.operations.size() * OP_WIDTH;
 		final double viewportWidth = matrixScroll.getViewportBounds() != null ? matrixScroll.getViewportBounds().getWidth() : 0;
 		final double width = Math.max(contentWidth, viewportWidth);
-		if (Math.abs(matrixGrid.getPrefWidth() - width) > 0.5 || Math.abs(matrixGrid.getMinWidth() - width) > 0.5) {
-			matrixGrid.setMinWidth(width);
-			matrixGrid.setPrefWidth(width);
+		for (final GridPane grid : new GridPane[]{headerGrid, matrixGrid}) {
+			if (grid != null && (Math.abs(grid.getPrefWidth() - width) > 0.5 || Math.abs(grid.getMinWidth() - width) > 0.5)) {
+				grid.setMinWidth(width);
+				grid.setPrefWidth(width);
+				if (grid == headerGrid) {
+					grid.setMaxWidth(width);
+				}
+			}
 		}
+		syncHeaderScroll();
+	}
+
+	private void syncHeaderScroll() {
+		if (headerGrid == null || matrixGrid == null || matrixScroll == null) {
+			return;
+		}
+		final double contentWidth = Math.max(matrixGrid.getPrefWidth(), matrixGrid.getMinWidth());
+		final double viewportWidth = matrixScroll.getViewportBounds() != null ? matrixScroll.getViewportBounds().getWidth() : 0;
+		final double scrollable = Math.max(0, contentWidth - viewportWidth);
+		final double offset = matrixScroll.getHvalue() * scrollable;
+		headerGrid.setTranslateX(-offset);
 	}
 
 	private void handleCharacterSort() {

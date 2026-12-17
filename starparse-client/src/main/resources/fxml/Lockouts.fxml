@@ -24,6 +24,11 @@
         <Insets bottom="5.0" left="8.0" right="8.0" top="6.0" />
       </padding>
     </HBox>
+    <StackPane fx:id="headerPane" alignment="TOP_LEFT" maxHeight="-Infinity" minHeight="-Infinity" prefHeight="-1.0" styleClass="lockout-header-pane" VBox.vgrow="NEVER">
+      <children>
+        <GridPane fx:id="headerGrid" hgap="0.0" styleClass="lockout-grid" vgap="0.0" />
+      </children>
+    </StackPane>
     <ScrollPane fx:id="matrixScroll" fitToHeight="true" fitToWidth="false" hbarPolicy="AS_NEEDED" minHeight="120.0" pannable="true" styleClass="lockout-scroll" vbarPolicy="AS_NEEDED" VBox.vgrow="ALWAYS">
       <content>
         <GridPane fx:id="matrixGrid" hgap="0.0" styleClass="lockout-grid" vgap="0.0" />
