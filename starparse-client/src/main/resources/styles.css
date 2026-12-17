@@ -1073,9 +1073,9 @@ Text {
 
 .lockout-char-cell {
     -fx-padding: 6px 8px;
-    -fx-border-color: transparent transparent -fx-light-line-color transparent;
-    -fx-border-width: 0 0 1px 0;
-    -fx-background-color: transparent;
+    -fx-border-color: transparent -fx-light-line-color -fx-light-line-color transparent;
+    -fx-border-width: 0 1px 1px 0;
+    -fx-background-color: -fx-control-inner-background;
 }
 
 .lockout-char-name {

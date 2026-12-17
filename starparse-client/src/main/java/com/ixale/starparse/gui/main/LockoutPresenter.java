@@ -115,6 +115,8 @@ public class LockoutPresenter implements Initializable {
 	@FXML
 	private GridPane matrixGrid;
 	private final Rectangle headerClip = new Rectangle();
+	private final List<Region> fixedCharCells = new ArrayList<>();
+	private Region fixedCharHeader;
 
 	private final LockoutService service = new LockoutService();
 	private Config config;
@@ -434,6 +436,8 @@ public class LockoutPresenter implements Initializable {
 		final Operation activeSortOperation = sortOperation;
 		rows.sort((a, b) -> compareRows(a, b, activeSortOperation, tiers));
 
+		fixedCharCells.clear();
+		fixedCharHeader = null;
 		matrixGrid.getChildren().clear();
 		matrixGrid.getColumnConstraints().clear();
 		matrixGrid.getRowConstraints().clear();
@@ -525,6 +529,8 @@ public class LockoutPresenter implements Initializable {
 			Tooltip.install(cell, tip);
 			headerGrid.add(cell, oi + 1, 0);
 		}
+		fixedCharHeader = charHeader;
+		charHeader.toFront();
 
 		if (rows.isEmpty()) {
 			final Label empty = new Label(ops.isEmpty()
@@ -594,6 +600,7 @@ public class LockoutPresenter implements Initializable {
 				Tooltip.install(charCell, new Tooltip(row.name + serverSuffix + " - " + totalLockouts + " active lockout" + (totalLockouts == 1 ? "" : "s")));
 			}
 			matrixGrid.add(charCell, 0, gridRow);
+			fixedCharCells.add(charCell);
 
 			for (int oi = 0; oi < ops.size(); oi++) {
 				final Operation op = ops.get(oi);
@@ -619,6 +626,9 @@ public class LockoutPresenter implements Initializable {
 				}
 				matrixGrid.add(cell, oi + 1, gridRow);
 			}
+		}
+		for (final Region cell : fixedCharCells) {
+			cell.toFront();
 		}
 		updateMatrixWidth();
 	}
@@ -651,6 +661,12 @@ public class LockoutPresenter implements Initializable {
 		final double scrollable = Math.max(0, contentWidth - viewportWidth);
 		final double offset = matrixScroll.getHvalue() * scrollable;
 		headerGrid.setTranslateX(-offset);
+		if (fixedCharHeader != null) {
+			fixedCharHeader.setTranslateX(offset);
+		}
+		for (final Region cell : fixedCharCells) {
+			cell.setTranslateX(offset);
+		}
 	}
 
 	private void handleCharacterSort() {
