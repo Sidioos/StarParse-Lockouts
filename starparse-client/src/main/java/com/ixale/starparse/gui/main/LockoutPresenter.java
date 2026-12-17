@@ -1,0 +1,443 @@
+package com.ixale.starparse.gui.main;
+
+import com.ixale.starparse.gui.Config;
+import com.ixale.starparse.lockout.LockoutCatalog;
+import com.ixale.starparse.lockout.LockoutCatalog.Operation;
+import com.ixale.starparse.lockout.LockoutService;
+import com.ixale.starparse.lockout.LockoutService.CharacterRow;
+import com.ixale.starparse.lockout.LockoutService.Lockout;
+import com.ixale.starparse.lockout.LockoutService.Snapshot;
+
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.application.Platform;
+import javafx.fxml.FXML;
+import javafx.fxml.Initializable;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.util.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.File;
+import java.net.URL;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+
+/**
+ * Lockouts tab: character roster x operation matrix, one segmented bar per
+ * boss in each cell, filled up to the furthest boss killed in the current
+ * lockout window. Lockouts are derived from the combat logs in the configured
+ * log directory, using BARAS encounter definitions and reset rules.
+ */
+public class LockoutPresenter implements Initializable {
+
+	private static final Logger logger = LoggerFactory.getLogger(LockoutPresenter.class);
+
+	private static final List<String> TIERS = Arrays.asList("story", "veteran", "master");
+	private static final DateTimeFormatter LAST_SEEN_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH);
+	private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+
+	@FXML
+	private VBox root;
+	@FXML
+	private ToggleButton storyToggle, veteranToggle, masterToggle;
+	@FXML
+	private CheckBox showAllCheck;
+	@FXML
+	private TextField searchField;
+	@FXML
+	private Button refreshButton;
+	@FXML
+	private Label resetLabel, statusLabel;
+	@FXML
+	private ScrollPane matrixScroll;
+	@FXML
+	private GridPane matrixGrid;
+
+	private final LockoutService service = new LockoutService();
+	private Config config;
+	private Snapshot snapshot;
+	private boolean scannedOnce = false;
+	private boolean scanning = false;
+	private Timeline clock;
+
+	@Override
+	public void initialize(final URL url, final ResourceBundle resourceBundle) {
+		storyToggle.setOnAction(e -> handleTierToggle(storyToggle));
+		veteranToggle.setOnAction(e -> handleTierToggle(veteranToggle));
+		masterToggle.setOnAction(e -> handleTierToggle(masterToggle));
+		showAllCheck.setOnAction(e -> rebuildMatrix());
+		searchField.textProperty().addListener((obs, o, n) -> rebuildMatrix());
+		refreshButton.setOnAction(e -> refresh());
+
+		updateResetClock();
+		clock = new Timeline(new KeyFrame(Duration.seconds(30), e -> updateResetClock()));
+		clock.setCycleCount(Timeline.INDEFINITE);
+		clock.play();
+
+		showPlaceholder("Select the Lockouts tab to scan your combat logs.");
+	}
+
+	public Node getView() {
+		return root;
+	}
+
+	public void setConfig(final Config config) {
+		this.config = config;
+	}
+
+	/** Called when the Lockouts tab becomes visible. Starts the first scan lazily. */
+	public void onShown() {
+		if (!scannedOnce && !scanning) {
+			refresh();
+		}
+	}
+
+	private void handleTierToggle(final ToggleButton clicked) {
+		if (!storyToggle.isSelected() && !veteranToggle.isSelected() && !masterToggle.isSelected()) {
+			clicked.setSelected(true);
+		}
+		rebuildMatrix();
+	}
+
+	private List<String> selectedTiers() {
+		final List<String> out = new ArrayList<>();
+		if (storyToggle.isSelected()) {
+			out.add("story");
+		}
+		if (veteranToggle.isSelected()) {
+			out.add("veteran");
+		}
+		if (masterToggle.isSelected()) {
+			out.add("master");
+		}
+		return out;
+	}
+
+	private void refresh() {
+		if (scanning) {
+			return;
+		}
+		if (config == null) {
+			statusLabel.setText("Configuration not loaded");
+			return;
+		}
+		final String dir = config.getLogDirectory();
+		final File logDir = dir != null ? new File(dir) : null;
+		scanning = true;
+		refreshButton.setDisable(true);
+		statusLabel.setText("Scanning combat logs...");
+		showPlaceholder("Scanning combat logs...");
+
+		final Thread t = new Thread(() -> {
+			try {
+				final long now = System.currentTimeMillis();
+				final Snapshot result = service.scan(logDir, (scanned, total, fileName) -> Platform.runLater(() -> {
+					if (scanning) {
+						statusLabel.setText("Scanning combat logs " + scanned + "/" + total + "...");
+					}
+				}), now);
+				Platform.runLater(() -> {
+					snapshot = result;
+					scannedOnce = true;
+					scanning = false;
+					refreshButton.setDisable(false);
+					final ZonedDateTime at = Instant.ofEpochMilli(result.scannedAtUtcMs).atZone(ZoneId.systemDefault());
+					statusLabel.setText(result.logFiles + " logs");
+					Tooltip.install(statusLabel, new Tooltip("Scanned " + result.logFiles + " combat logs from " + result.logDirectory + " at " + CLOCK_FMT.format(at)));
+					updateResetClock();
+					rebuildMatrix();
+				});
+			} catch (Exception ex) {
+				logger.warn("Lockout scan failed: " + ex.getMessage(), ex);
+				Platform.runLater(() -> {
+					scanning = false;
+					refreshButton.setDisable(false);
+					statusLabel.setText("Scan failed: " + ex.getMessage());
+					showPlaceholder("Unable to scan combat logs.");
+				});
+			}
+		}, "LockoutScanner");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private void updateResetClock() {
+		final long now = System.currentTimeMillis();
+		final long weekly = LockoutService.nextReset(now, true, LockoutService.RESET_HOUR_UTC);
+		final long daily = LockoutService.nextReset(now, false, LockoutService.RESET_HOUR_UTC);
+		final ZoneId zone = ZoneId.systemDefault();
+		final ZonedDateTime weeklyAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(weekly), zone);
+		final String weeklyText = String.format("%s %s", CLOCK_FMT.format(weeklyAt), weeklyAt.getZone().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH));
+		final ZonedDateTime dailyAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(daily), zone);
+		final String dailyText = String.format("%s %s", CLOCK_FMT.format(dailyAt), dailyAt.getZone().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH));
+		resetLabel.setText("Weekly: Tue " + formatUtcHour() + " UTC (" + weeklyText + ") - " + LockoutService.formatRemaining(weekly, now)
+				+ "  |  Story daily (" + dailyText + ") - " + LockoutService.formatRemaining(daily, now));
+	}
+
+	private static String formatUtcHour() {
+		return String.format("%02d:00", LockoutService.RESET_HOUR_UTC);
+	}
+
+	private void showPlaceholder(final String message) {
+		matrixGrid.getChildren().clear();
+		matrixGrid.getColumnConstraints().clear();
+		matrixGrid.getRowConstraints().clear();
+		final Label label = new Label(message);
+		label.getStyleClass().add("lockout-empty");
+		matrixGrid.add(label, 0, 0);
+	}
+
+	private static List<Operation> operations() {
+		return LockoutCatalog.get().getOperations();
+	}
+
+	private void rebuildMatrix() {
+		if (snapshot == null) {
+			return;
+		}
+		final List<String> tiers = selectedTiers();
+		final List<Operation> ops = new ArrayList<>(snapshot.operations);
+		ops.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+		final String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ENGLISH);
+		final boolean showAll = showAllCheck.isSelected();
+
+		final List<CharacterRow> rows = new ArrayList<>();
+		for (final CharacterRow row : snapshot.rows) {
+			final boolean hasSelectedLockout = row.lockouts.stream().anyMatch(l -> tiers.contains(l.tier));
+			if (!showAll && !hasSelectedLockout) {
+				continue;
+			}
+			if (!query.isEmpty() && !matchesQuery(row, ops, tiers, query)) {
+				continue;
+			}
+			rows.add(row);
+		}
+
+		matrixGrid.getChildren().clear();
+		matrixGrid.getColumnConstraints().clear();
+		matrixGrid.getRowConstraints().clear();
+
+		final double charWidth = 170;
+		final double opWidth = 102;
+		matrixGrid.getColumnConstraints().add(fixedColumn(charWidth));
+		for (int i = 0; i < ops.size(); i++) {
+			matrixGrid.getColumnConstraints().add(fixedColumn(opWidth));
+		}
+
+		// header row
+		final Label charHeader = new Label("CHARACTER");
+		charHeader.getStyleClass().add("lockout-header-cell");
+		charHeader.setMinWidth(charWidth);
+		charHeader.setPrefWidth(charWidth);
+		charHeader.setMaxWidth(charWidth);
+		matrixGrid.add(charHeader, 0, 0);
+
+		final int[] lockedCounts = new int[ops.size()];
+		for (int oi = 0; oi < ops.size(); oi++) {
+			final Operation op = ops.get(oi);
+			for (final CharacterRow row : rows) {
+				for (final String tier : tiers) {
+					if (row.lockout(op.areaId, tier) != null) {
+						lockedCounts[oi]++;
+						break;
+					}
+				}
+			}
+		}
+
+		for (int oi = 0; oi < ops.size(); oi++) {
+			final Operation op = ops.get(oi);
+			final VBox cell = new VBox(1);
+			cell.getStyleClass().add("lockout-header-cell");
+			cell.setMinWidth(opWidth);
+			cell.setPrefWidth(opWidth);
+			cell.setMaxWidth(opWidth);
+			cell.setAlignment(Pos.TOP_LEFT);
+			final HBox top = new HBox(4);
+			top.setAlignment(Pos.TOP_LEFT);
+			final Label name = new Label(op.name);
+			name.getStyleClass().add("lockout-header-name");
+			name.setWrapText(true);
+			name.setPrefWidth(opWidth - 24);
+			name.setMaxWidth(opWidth - 24);
+			top.getChildren().add(name);
+			if (lockedCounts[oi] > 0) {
+				final Label count = new Label(String.valueOf(lockedCounts[oi]));
+				count.getStyleClass().add("lockout-header-count");
+				count.setMinWidth(Region.USE_PREF_SIZE);
+				top.getChildren().add(count);
+			}
+			final Label sub = new Label(op.bossesAt("story", 8).isEmpty() ? "" : operationModeSummary(op));
+			sub.getStyleClass().add("lockout-header-sub");
+			cell.getChildren().addAll(top, sub);
+			final Tooltip tip = new Tooltip(operationTooltip(op));
+			Tooltip.install(cell, tip);
+			matrixGrid.add(cell, oi + 1, 0);
+		}
+
+		if (rows.isEmpty()) {
+			final Label empty = new Label(ops.isEmpty()
+					? "No operation definitions loaded."
+					: (snapshot.rows.isEmpty()
+							? "No character combat logs found in " + snapshot.logDirectory
+							: "No active lockouts" + (query.isEmpty() ? " for the selected modes." : " match your search.")));
+			empty.getStyleClass().add("lockout-empty");
+			empty.setPadding(new Insets(28, 16, 28, 16));
+			matrixGrid.add(empty, 0, 1, ops.size() + 1, 1);
+			return;
+		}
+
+		for (int ri = 0; ri < rows.size(); ri++) {
+			final CharacterRow row = rows.get(ri);
+			final int gridRow = ri + 1;
+
+			final VBox charCell = new VBox(1);
+			charCell.getStyleClass().add("lockout-char-cell");
+			charCell.setMinWidth(charWidth);
+			charCell.setPrefWidth(charWidth);
+			charCell.setMaxWidth(charWidth);
+			final Label name = new Label(row.name);
+			name.getStyleClass().add("lockout-char-name");
+			final Label seen = new Label(row.lastSeenUtcMs > 0
+					? "Last seen " + LAST_SEEN_FMT.format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(row.lastSeenUtcMs), ZoneId.systemDefault()))
+					: "Never logged");
+			seen.getStyleClass().add("lockout-last-seen");
+			charCell.getChildren().addAll(name, seen);
+			final int totalLockouts = (int) row.lockouts.stream().filter(l -> tiers.contains(l.tier)).count();
+			if (totalLockouts > 0) {
+				Tooltip.install(charCell, new Tooltip(row.name + " - " + totalLockouts + " active lockout" + (totalLockouts == 1 ? "" : "s")));
+			}
+			matrixGrid.add(charCell, 0, gridRow);
+
+			for (int oi = 0; oi < ops.size(); oi++) {
+				final Operation op = ops.get(oi);
+				final VBox cell = new VBox(3);
+				cell.getStyleClass().add("lockout-cell");
+				cell.setMinWidth(opWidth);
+				cell.setPrefWidth(opWidth);
+				cell.setMaxWidth(opWidth);
+				cell.setAlignment(Pos.CENTER_LEFT);
+				boolean any = false;
+				for (final String tier : tiers) {
+					final Lockout lock = row.lockout(op.areaId, tier);
+					if (lock != null && !lock.lockedBosses.isEmpty()) {
+						cell.getChildren().add(createLockBar(lock));
+						any = true;
+					}
+				}
+				if (!any) {
+					final Label dot = new Label("|");
+					dot.getStyleClass().add("lockout-cell-empty");
+					cell.getChildren().add(dot);
+				}
+				matrixGrid.add(cell, oi + 1, gridRow);
+			}
+		}
+	}
+
+	private static ColumnConstraints fixedColumn(final double width) {
+		final ColumnConstraints cc = new ColumnConstraints(width);
+		cc.setMinWidth(width);
+		cc.setPrefWidth(width);
+		cc.setMaxWidth(width);
+		cc.setHgrow(Priority.NEVER);
+		return cc;
+	}
+
+	private boolean matchesQuery(final CharacterRow row, final List<Operation> ops, final List<String> tiers, final String query) {
+		if (row.name.toLowerCase(Locale.ENGLISH).contains(query)) {
+			return true;
+		}
+		for (final Lockout l : row.lockouts) {
+			if (!tiers.contains(l.tier)) {
+				continue;
+			}
+			if (l.operation.name.toLowerCase(Locale.ENGLISH).contains(query)
+					|| LockoutService.tierLabel(l.tier).toLowerCase(Locale.ENGLISH).contains(query)
+					|| l.tier.contains(query)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private HBox createLockBar(final Lockout lock) {
+		final HBox bar = new HBox(3);
+		bar.setAlignment(Pos.CENTER_LEFT);
+		bar.getStyleClass().add("lockout-bar");
+
+		final Label tag = new Label(LockoutService.tierLabel(lock.tier));
+		tag.getStyleClass().addAll("lockout-tier-tag", "tier-" + lock.tier);
+		tag.setMinWidth(24);
+		bar.getChildren().add(tag);
+
+		final HBox segments = new HBox(2);
+		segments.setAlignment(Pos.CENTER_LEFT);
+		final int total = Math.max(lock.totalBosses, lock.lockedBosses.size());
+		for (int i = 0; i < total; i++) {
+			final Region seg = new Region();
+			seg.getStyleClass().add("lockout-seg");
+			if (i < lock.lockedBosses.size()) {
+				seg.getStyleClass().add("on");
+				seg.getStyleClass().add("tier-" + lock.tier);
+			}
+			segments.getChildren().add(seg);
+		}
+		bar.getChildren().add(segments);
+
+		final String tierName = "story".equals(lock.tier) ? "Story" : ("veteran".equals(lock.tier) ? "Veteran" : "Master");
+		final ZonedDateTime expiry = ZonedDateTime.ofInstant(Instant.ofEpochMilli(lock.expiresUtcMs), ZoneId.systemDefault());
+		final String tip = lock.operation.name + " | " + tierName + "\n"
+				+ lock.lockedBosses.size() + "/" + lock.totalBosses + " locked: " + String.join(", ", lock.lockedBosses) + "\n"
+				+ "Resets in " + LockoutService.formatRemaining(lock.expiresUtcMs, System.currentTimeMillis())
+				+ " (" + LAST_SEEN_FMT.format(expiry) + ")";
+		Tooltip.install(bar, new Tooltip(tip));
+		return bar;
+	}
+
+	private static String operationModeSummary(final Operation op) {
+		final List<String> parts = new ArrayList<>();
+		for (final String t : TIERS) {
+			final List<?> bosses = op.bossesAt(t, 8);
+			if (!bosses.isEmpty()) {
+				parts.add(LockoutService.tierLabel(t));
+			}
+		}
+		return String.join(" / ", parts);
+	}
+
+	private static String operationTooltip(final Operation op) {
+		final StringBuilder sb = new StringBuilder(op.name);
+		for (final String t : TIERS) {
+			final List<?> bosses = op.bossesAt(t, 8);
+			if (!bosses.isEmpty()) {
+				sb.append("\n").append(LockoutService.tierLabel(t)).append(": ").append(bosses.size()).append(" bosses");
+			}
+		}
+		return sb.toString();
+	}
+}

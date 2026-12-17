@@ -1,0 +1,84 @@
+# StarParse — Lockouts fork
+
+Modified build of [Ixale's StarParse](https://git.jedi95.com/jedi95/StarParse), based on jedi95's
+`r2` source release (the build that fixed combats splitting when a player dies and is revived).
+
+## Changes in this fork
+
+### 1. Character Lockouts tab
+
+A new **Lockouts** tab in the main window shows operation lockouts for every character seen in
+your combat logs, in the style of BARAS's character lockouts view.
+
+- **Scans combat logs automatically** (from StarParse's configured log directory) the first time
+  the tab is opened; the **Refresh** button re-scans new/changed logs.
+- **Matrix layout**: characters down the side, operations across the top. Each cell contains a
+  segmented bar per locked difficulty, filled up to the furthest boss killed in the current
+  lockout window.
+- **Difficulty toggles**: `SM` (Story), `VM` (Veteran), `NiM` (Master).
+- **Show all** displays every character found in the logs, not just those with an active
+  lockout. **Search** filters by character or operation.
+- **Reset rules** match BARAS:
+  - Story Mode: daily at 12:00 UTC (currently 5:00 AM Mountain Time).
+  - Veteran/Master: weekly on Tuesday at 12:00 UTC (currently 5:00 AM Mountain Time).
+- Hovering a bar shows the locked bosses and the remaining reset time.
+- Operations included: Eternity Vault, Karagga's Palace, Explosive Conflict, Terror From Beyond,
+  Scum and Villainy, The Dread Fortress, The Dread Palace, The Ravagers, Temple of Sacrifice,
+  Gods from the Machine, Dxun, R-4 Anomaly, and Children of Nul.
+- Kill detection uses encounter definitions derived from
+  [BARAS](https://github.com/baras-app/baras) (`lockout-catalog.tsv`, regenerated with
+  `tools/gen_catalog.py` from BARAS's `core/definitions/encounters/operations/*.toml`).
+- Scans are cached in `starparse-lockouts.cache` beside StarParse so subsequent refreshes are
+  fast; only new or changed log files are re-parsed.
+
+### 2. Death/revive combat boundary fix
+
+The parser now uses the player's health on the `Revived` log line:
+
+- **Revived at full health** → the combat is closed at the death timestamp (out-of-combat
+  respawn).
+- **Revived at partial health** (e.g. an in-combat battle rez at ~25% HP) → the same combat
+  continues across the death.
+
+Death position is not used.
+
+## Build
+
+The project is the original Maven layout (`starparse-shared`, `starparse-client`), Java 26 +
+JavaFX 26. A Maven build can be attempted, but this fork's jar was built directly with `javac`
+against the libs bundled in the r2 release (Maven Central had not been used/tested for this
+source):
+
+```bash
+export JDK_HOME=/path/to/jdk-26
+export STARPARSE_LIBS=/path/to/StarParse/app/libs
+bash tools/build.sh build
+# -> build/starparse-client.jar
+```
+
+Notes:
+
+- Source files are Windows-1252 (`-encoding windows-1252`), including some existing upstream
+  string literals.
+- `starparse-client/src/main/resources` has the JavaFX FXML/CSS and `lockout-catalog.tsv`.
+
+## Running
+
+Download the ready-to-run `StarParse-Lockouts.zip` from the repository's **Releases** page and
+run `StarParse.exe`. The zip is the upstream r2 runtime with the modified `app/starparse-client.jar`.
+
+To update an existing StarParse r2 installation instead, back up `app/starparse-client.jar` and
+replace it with the jar built above.
+
+## Credits
+
+- **StarParse** by Ixale; source baseline from
+  [jedi95/StarParse r2](https://git.jedi95.com/jedi95/StarParse/releases/tag/r2).
+- **BARAS** encounter/lockout definitions (MIT):
+  [github.com/baras-app/baras](https://github.com/baras-app/baras).
+
+## Disclaimer
+
+Fan-made modification. Not affiliated with, endorsed by, or connected to Electronic Arts Inc.,
+Broadsword Online Games Inc., or Lucasfilm Ltd. Star Wars: The Old Republic and all related
+properties are trademarks of Lucasfilm Ltd. and/or Electronic Arts Inc.

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox id="lockoutsRoot" fx:id="root" prefHeight="-1.0" prefWidth="-1.0" styleClass="content" xmlns="http://javafx.com/javafx/11.0.2" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.ixale.starparse.gui.main.LockoutPresenter">
+  <children>
+    <HBox alignment="CENTER_LEFT" maxHeight="-Infinity" prefHeight="34.0" spacing="6.0" styleClass="lockout-toolbar">
+      <children>
+        <Label styleClass="lockout-title" text="Lockouts" />
+        <Region minWidth="2.0" />
+        <ToggleButton fx:id="storyToggle" focusTraversable="false" mnemonicParsing="false" selected="true" styleClass="lockout-tier-toggle, tier-story" text="SM" />
+        <ToggleButton fx:id="veteranToggle" focusTraversable="false" mnemonicParsing="false" selected="true" styleClass="lockout-tier-toggle, tier-veteran" text="VM" />
+        <ToggleButton fx:id="masterToggle" focusTraversable="false" mnemonicParsing="false" selected="true" styleClass="lockout-tier-toggle, tier-master" text="NiM" />
+        <CheckBox fx:id="showAllCheck" focusTraversable="false" mnemonicParsing="false" text="Show all" />
+        <TextField fx:id="searchField" prefWidth="135.0" promptText="Search..." />
+        <Region HBox.hgrow="ALWAYS" />
+        <Button fx:id="refreshButton" focusTraversable="false" mnemonicParsing="false" text="Refresh" />
+      </children>
+      <padding>
+        <Insets bottom="5.0" left="8.0" right="8.0" top="6.0" />
+      </padding>
+    </HBox>
+    <HBox alignment="CENTER_LEFT" maxHeight="-Infinity" prefHeight="24.0" spacing="10.0" styleClass="lockout-subbar">
+      <children>
+        <Label fx:id="resetLabel" styleClass="lockout-reset" text="Resets: loading…" />
+        <Region HBox.hgrow="ALWAYS" />
+        <Label fx:id="statusLabel" styleClass="lockout-status" text="Not scanned yet" />
+      </children>
+      <padding>
+        <Insets bottom="4.0" left="10.0" right="10.0" top="2.0" />
+      </padding>
+    </HBox>
+    <ScrollPane fx:id="matrixScroll" fitToHeight="true" fitToWidth="false" hbarPolicy="AS_NEEDED" minHeight="120.0" pannable="true" styleClass="lockout-scroll" vbarPolicy="AS_NEEDED" VBox.vgrow="ALWAYS">
+      <content>
+        <GridPane fx:id="matrixGrid" hgap="0.0" styleClass="lockout-grid" vgap="0.0" />
+      </content>
+    </ScrollPane>
+    <HBox alignment="CENTER_LEFT" maxHeight="-Infinity" prefHeight="24.0" spacing="8.0" styleClass="lockout-legend">
+      <children>
+        <Label styleClass="lockout-legend-title" text="Locked:" />
+        <Region styleClass="lockout-legend-seg, tier-story" />
+        <Label styleClass="lockout-legend-text" text="SM Story (daily)" />
+        <Region styleClass="lockout-legend-seg, tier-veteran" />
+        <Label styleClass="lockout-legend-text" text="VM Veteran (weekly)" />
+        <Region styleClass="lockout-legend-seg, tier-master" />
+        <Label styleClass="lockout-legend-text" text="NiM Master (weekly)" />
+        <Label styleClass="lockout-legend-hint" text="- hover a bar for bosses &amp; reset time" />
+      </children>
+      <padding>
+        <Insets bottom="4.0" left="10.0" right="10.0" top="4.0" />
+      </padding>
+    </HBox>
+  </children>
+</VBox>

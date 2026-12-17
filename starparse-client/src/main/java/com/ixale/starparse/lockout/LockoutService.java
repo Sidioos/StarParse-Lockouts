@@ -1,0 +1,467 @@
+package com.ixale.starparse.lockout;
+
+import com.ixale.starparse.lockout.LockoutCatalog.Boss;
+import com.ixale.starparse.lockout.LockoutCatalog.Operation;
+import com.ixale.starparse.lockout.LockoutLogParser.Kill;
+import com.ixale.starparse.lockout.LockoutLogParser.ParseResult;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Scans the SWTOR combat log directory for operation kills, caches the parsed
+ * per-file summary and computes current lockouts using the same reset rules
+ * as BARAS: weekly (Tuesday at the reset hour, UTC) for Veteran/Master and
+ * daily at the reset hour for Story.
+ */
+public final class LockoutService {
+
+	/** SWTOR weekly/daily reset hour, UTC. 12:00 UTC is 5:00 AM Mountain Standard Time. */
+	public static final int RESET_HOUR_UTC = 12;
+	public static final DayOfWeek WEEKLY_RESET_DAY = DayOfWeek.TUESDAY;
+
+	private static final String CACHE_HEADER = "STARPARSE_LOCKOUTS_CACHE";
+	private static final int CACHE_VERSION = 5;
+
+	public interface ProgressListener {
+		void onProgress(int scanned, int total, String fileName);
+	}
+
+	public static final class Lockout {
+		public final Operation operation;
+		public final String tier;
+		public final List<String> lockedBosses;
+		public final int totalBosses;
+		public final long expiresUtcMs;
+		public final boolean manual;
+
+		Lockout(final Operation operation, final String tier, final List<String> lockedBosses, final int totalBosses, final long expiresUtcMs, final boolean manual) {
+			this.operation = operation;
+			this.tier = tier;
+			this.lockedBosses = lockedBosses;
+			this.totalBosses = totalBosses;
+			this.expiresUtcMs = expiresUtcMs;
+			this.manual = manual;
+		}
+
+		public boolean isFull() {
+			return totalBosses > 0 && lockedBosses.size() >= totalBosses;
+		}
+	}
+
+	public static final class CharacterRow {
+		public final String name;
+		public final long lastSeenUtcMs;
+		public final List<Lockout> lockouts;
+
+		CharacterRow(final String name, final long lastSeenUtcMs, final List<Lockout> lockouts) {
+			this.name = name;
+			this.lastSeenUtcMs = lastSeenUtcMs;
+			this.lockouts = lockouts;
+		}
+
+		public Lockout lockout(final long areaId, final String tier) {
+			for (final Lockout l : lockouts) {
+				if (l.operation.areaId == areaId && l.tier.equals(tier)) {
+					return l;
+				}
+			}
+			return null;
+		}
+	}
+
+	public static final class Snapshot {
+		public final List<CharacterRow> rows;
+		public final List<Operation> operations;
+		public final long scannedAtUtcMs;
+		public final int logFiles;
+		public final String logDirectory;
+
+		Snapshot(final List<CharacterRow> rows, final List<Operation> operations, final long scannedAtUtcMs, final int logFiles, final String logDirectory) {
+			this.rows = rows;
+			this.operations = operations;
+			this.scannedAtUtcMs = scannedAtUtcMs;
+			this.logFiles = logFiles;
+			this.logDirectory = logDirectory;
+		}
+	}
+
+	private static final class CacheEntry {
+		final String path;
+		final long length;
+		final long modified;
+		final Map<String, Long> lastSeen;
+		final List<Kill> kills;
+
+		CacheEntry(final String path, final long length, final long modified, final Map<String, Long> lastSeen, final List<Kill> kills) {
+			this.path = path;
+			this.length = length;
+			this.modified = modified;
+			this.lastSeen = lastSeen;
+			this.kills = kills;
+		}
+	}
+
+	private static final class Group {
+		final long areaId;
+		final String tier;
+		int size = 8;
+		long expiresUtcMs;
+		final Set<Integer> killedBossIndices = new HashSet<>();
+
+		Group(final long areaId, final String tier) {
+			this.areaId = areaId;
+			this.tier = tier;
+		}
+	}
+
+	private final LockoutCatalog catalog = LockoutCatalog.get();
+	private final LockoutLogParser parser = new LockoutLogParser(catalog);
+	private final File cacheFile;
+	private final String catalogFingerprint;
+	private final Map<String, CacheEntry> cache = new HashMap<>();
+	private boolean cacheLoaded = false;
+
+	public LockoutService() {
+		this(new File("starparse-lockouts.cache"));
+	}
+
+	public LockoutService(final File cacheFile) {
+		this.cacheFile = cacheFile;
+		this.catalogFingerprint = computeCatalogFingerprint();
+	}
+
+	private String computeCatalogFingerprint() {
+		try (InputStream in = LockoutService.class.getResourceAsStream("/lockout-catalog.tsv")) {
+			if (in == null) {
+				return "missing";
+			}
+			final MessageDigest md = MessageDigest.getInstance("SHA-256");
+			final byte[] buf = new byte[8192];
+			int n;
+			while ((n = in.read(buf)) > 0) {
+				md.update(buf, 0, n);
+			}
+			final StringBuilder sb = new StringBuilder();
+			for (final byte b : md.digest()) {
+				sb.append(String.format("%02x", b));
+			}
+			return sb.toString();
+		} catch (Exception e) {
+			return "error";
+		}
+	}
+
+	public synchronized Snapshot scan(final File logDirectory, final ProgressListener progress, final long nowUtcMs) {
+		if (!cacheLoaded) {
+			loadCache();
+			cacheLoaded = true;
+		}
+		final List<File> files = new ArrayList<>();
+		if (logDirectory != null && logDirectory.isDirectory()) {
+			final File[] list = logDirectory.listFiles();
+			if (list != null) {
+				for (final File f : list) {
+					if (f.isFile() && f.getName().startsWith("combat_") && f.getName().endsWith(".txt") && f.length() > 0) {
+						files.add(f);
+					}
+				}
+			}
+		}
+		files.sort(Comparator.comparing(File::getName));
+
+		final Map<String, CacheEntry> next = new LinkedHashMap<>();
+		final Set<String> seen = new HashSet<>();
+		int scanned = 0;
+		for (final File f : files) {
+			final String path = f.getAbsolutePath();
+			seen.add(path);
+			final long len = f.length();
+			final long mod = f.lastModified();
+			CacheEntry entry = cache.get(path);
+			if (entry == null || entry.length != len || entry.modified != mod) {
+				final ParseResult res = parser.parse(f);
+				if (!res.lastSeen.isEmpty()) {
+					final Map<String, Long> charSeen = new HashMap<>(res.lastSeen);
+					for (final Kill k : res.kills) {
+						if (k.character != null && !k.character.isEmpty()) {
+							charSeen.merge(k.character, mod, Math::max);
+						}
+					}
+					entry = new CacheEntry(path, len, mod, charSeen, res.kills);
+				} else {
+					entry = null;
+				}
+			}
+			if (entry != null) {
+				next.put(path, entry);
+			}
+			scanned++;
+			if (progress != null) {
+				progress.onProgress(scanned, files.size(), f.getName());
+			}
+		}
+		cache.clear();
+		cache.putAll(next);
+		saveCache();
+
+		return buildSnapshot(logDirectory, files.size(), nowUtcMs);
+	}
+
+	private Snapshot buildSnapshot(final File logDirectory, final int logFiles, final long nowUtcMs) {
+		final Map<String, List<Kill>> killsByCharacter = new HashMap<>();
+		final Map<String, Long> lastSeen = new HashMap<>();
+		for (final CacheEntry e : cache.values()) {
+			for (final Map.Entry<String, Long> le : e.lastSeen.entrySet()) {
+				final Long prev = lastSeen.get(le.getKey());
+				if (prev == null || le.getValue() > prev) {
+					lastSeen.put(le.getKey(), le.getValue());
+				}
+			}
+			for (final Kill k : e.kills) {
+				if (k.character != null && !k.character.isEmpty()) {
+					killsByCharacter.computeIfAbsent(k.character, key -> new ArrayList<>()).add(k);
+					lastSeen.merge(k.character, 0L, Math::max);
+				}
+			}
+		}
+		for (final String c : lastSeen.keySet()) {
+			killsByCharacter.computeIfAbsent(c, key -> new ArrayList<>());
+		}
+		final List<CharacterRow> rows = new ArrayList<>();
+		for (final Map.Entry<String, List<Kill>> entry : killsByCharacter.entrySet()) {
+			final String character = entry.getKey();
+			final Map<String, Group> groups = new LinkedHashMap<>();
+			final List<Kill> kills = entry.getValue();
+			kills.sort(Comparator.comparingLong(k -> k.timestampUtcMs));
+			for (final Kill k : kills) {
+				final String tier = k.tier == null ? null : k.tier.toLowerCase();
+				if (tier == null || !(tier.equals("story") || tier.equals("veteran") || tier.equals("master"))) {
+					continue;
+				}
+				final boolean weekly = !"story".equals(tier);
+				final long expires = nextReset(k.timestampUtcMs, weekly, RESET_HOUR_UTC);
+				if (expires <= nowUtcMs) {
+					continue;
+				}
+				final Group g = groups.computeIfAbsent(k.areaId + "|" + tier, key -> new Group(k.areaId, tier));
+				g.expiresUtcMs = Math.max(g.expiresUtcMs, expires);
+				g.size = k.size > 0 ? k.size : g.size;
+				g.killedBossIndices.add(k.bossIndex);
+			}
+			final List<Lockout> lockouts = new ArrayList<>();
+			for (final Group g : groups.values()) {
+				final Operation op = catalog.getOperation(g.areaId);
+				if (op == null) {
+					continue;
+				}
+				final List<Boss> order = new ArrayList<>(op.bossesAt(g.tier, g.size));
+				if (order.isEmpty()) {
+					continue;
+				}
+				int furthest = -1;
+				for (final Boss b : order) {
+					if (g.killedBossIndices.contains(b.index)) {
+						furthest = Math.max(furthest, b.index);
+					}
+				}
+				if (furthest < 0) {
+					continue;
+				}
+				final List<String> locked = new ArrayList<>();
+				for (final Boss b : order) {
+					if (b.index <= furthest) {
+						locked.add(b.name);
+					}
+				}
+				if (!locked.isEmpty()) {
+					lockouts.add(new Lockout(op, g.tier, locked, order.size(), g.expiresUtcMs, false));
+				}
+			}
+			lockouts.sort(Comparator.comparingInt(l -> l.operation.areaId == 0 ? 0 : catalog.getOperations().indexOf(l.operation)));
+			rows.add(new CharacterRow(character, lastSeen.getOrDefault(character, 0L), lockouts));
+		}
+		rows.sort(Comparator.comparing(r -> r.name.toLowerCase()));
+		return new Snapshot(rows, catalog.getOperations(), nowUtcMs, logFiles, logDirectory != null ? logDirectory.getAbsolutePath() : "");
+	}
+
+	/**
+	 * First reset strictly after afterMs. Weekly lockouts reset Tuesday at hour UTC,
+	 * Story lockouts reset daily at hour UTC.
+	 */
+	public static long nextReset(final long afterMs, final boolean weekly, final int hourUtc) {
+		final ZonedDateTime after = Instant.ofEpochMilli(afterMs).atZone(ZoneOffset.UTC);
+		ZonedDateTime at = after.toLocalDate().atTime(Math.max(0, Math.min(23, hourUtc)), 0).atZone(ZoneOffset.UTC);
+		final long period = weekly ? 7 : 1;
+		if (weekly) {
+			final int ahead = (WEEKLY_RESET_DAY.getValue() - at.getDayOfWeek().getValue() + 7) % 7;
+			at = at.plusDays(ahead);
+		}
+		if (!at.toInstant().isAfter(after.toInstant())) {
+			at = at.plusDays(period);
+		}
+		return at.toInstant().toEpochMilli();
+	}
+
+	public static String formatRemaining(final long expiresUtcMs, final long nowUtcMs) {
+		long left = expiresUtcMs - nowUtcMs;
+		if (left <= 0) {
+			return "now";
+		}
+		final long minute = 60_000L, hour = 60 * minute, day = 24 * hour;
+		final long days = left / day;
+		final long hours = (left % day) / hour;
+		final long minutes = (left % hour) / minute;
+		if (days >= 1) {
+			return days + "d " + hours + "h";
+		}
+		if (hours >= 1) {
+			return hours + "h " + minutes + "m";
+		}
+		return minutes + "m";
+	}
+
+	public static String tierLabel(final String tier) {
+		if ("story".equalsIgnoreCase(tier)) {
+			return "SM";
+		}
+		if ("veteran".equalsIgnoreCase(tier)) {
+			return "VM";
+		}
+		if ("master".equalsIgnoreCase(tier)) {
+			return "NiM";
+		}
+		return tier == null ? "" : tier.toUpperCase();
+	}
+
+	// ---- cache persistence ----
+
+	private void loadCache() {
+		cache.clear();
+		if (cacheFile == null || !cacheFile.isFile()) {
+			return;
+		}
+		try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(cacheFile), StandardCharsets.UTF_8))) {
+			final String header = r.readLine();
+			final String expectedPrefix = CACHE_HEADER + "\t" + CACHE_VERSION + "\t" + catalogFingerprint;
+			if (header == null || !header.equals(expectedPrefix)) {
+				return;
+			}
+			String line;
+			while ((line = r.readLine()) != null) {
+				final String[] p = line.split("\t", -1);
+				if (p.length < 5 || !"F".equals(p[0])) {
+					continue;
+				}
+				try {
+					final String path = decode(p[1]);
+					final long length = Long.parseLong(p[2]);
+					final long modified = Long.parseLong(p[3]);
+					final int n = Integer.parseInt(p[4]);
+					if (p.length < 5 + n * 3) {
+						continue;
+					}
+					final Map<String, Long> seen = new LinkedHashMap<>();
+					final List<Kill> kills = new ArrayList<>();
+					for (int i = 0; i < n; i++) {
+						final String character = decode(p[5 + i * 3]);
+						final long lastSeen = Long.parseLong(p[6 + i * 3]);
+						seen.put(character, lastSeen);
+						final String encodedKills = p[7 + i * 3];
+						if (!encodedKills.isEmpty()) {
+							for (final String token : encodedKills.split(";")) {
+								if (token.isEmpty()) {
+									continue;
+								}
+								final String[] kp = decode(token).split("\t", -1);
+								if (kp.length >= 6) {
+									kills.add(new Kill(character, Long.parseLong(kp[0]), Integer.parseInt(kp[1]), kp[2], kp[3], Integer.parseInt(kp[4]), Long.parseLong(kp[5])));
+								}
+							}
+						}
+					}
+					cache.put(path, new CacheEntry(path, length, modified, seen, kills));
+				} catch (Exception ignored) {
+				}
+			}
+		} catch (Exception ignored) {
+			cache.clear();
+		}
+	}
+
+	private void saveCache() {
+		if (cacheFile == null) {
+			return;
+		}
+		final File parent = cacheFile.getAbsoluteFile().getParentFile();
+		if (parent != null && !parent.exists()) {
+			parent.mkdirs();
+		}
+		final File tmp = new File(cacheFile.getAbsolutePath() + ".tmp");
+		try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
+			w.write(CACHE_HEADER + "\t" + CACHE_VERSION + "\t" + catalogFingerprint);
+			w.newLine();
+			for (final CacheEntry e : cache.values()) {
+				final Map<String, List<Kill>> byChar = new LinkedHashMap<>();
+				for (final String c : e.lastSeen.keySet()) {
+					byChar.put(c, new ArrayList<>());
+				}
+				for (final Kill k : e.kills) {
+					byChar.computeIfAbsent(k.character == null ? "" : k.character, key -> new ArrayList<>()).add(k);
+				}
+				final StringBuilder line = new StringBuilder();
+				line.append("F\t").append(encode(e.path)).append('\t').append(e.length).append('\t').append(e.modified).append('\t').append(byChar.size());
+				for (final Map.Entry<String, List<Kill>> ce : byChar.entrySet()) {
+					final StringBuilder kb = new StringBuilder();
+					for (final Kill k : ce.getValue()) {
+						if (kb.length() > 0) {
+							kb.append(';');
+						}
+						final String raw = k.areaId + "\t" + k.bossIndex + "\t" + k.bossName + "\t" + k.tier + "\t" + k.size + "\t" + k.timestampUtcMs;
+						kb.append(encode(raw));
+					}
+					line.append('\t').append(encode(ce.getKey())).append('\t').append(e.lastSeen.getOrDefault(ce.getKey(), 0L)).append('\t').append(kb);
+				}
+				w.write(line.toString());
+				w.newLine();
+			}
+		} catch (Exception ignored) {
+			return;
+		}
+		try {
+			Files.move(tmp.toPath(), cacheFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static String encode(final String s) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(s.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String decode(final String s) {
+		return new String(Base64.getUrlDecoder().decode(s), StandardCharsets.UTF_8);
+	}
+}

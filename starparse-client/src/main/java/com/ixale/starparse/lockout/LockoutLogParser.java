@@ -1,0 +1,626 @@
+package com.ixale.starparse.lockout;
+
+import com.ixale.starparse.lockout.LockoutCatalog.Boss;
+import com.ixale.starparse.lockout.LockoutCatalog.KillGroup;
+import com.ixale.starparse.lockout.LockoutCatalog.Operation;
+import com.ixale.starparse.lockout.LockoutCatalog.Trigger;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Lightweight scanner for SWTOR combat logs that extracts operation boss kills.
+ * It does not run the full combat parser: only the lines that can change pull
+ * state, boss deaths or encounter victory triggers are inspected.
+ */
+public final class LockoutLogParser {
+
+	private static final Charset LOG_CHARSET = Charset.forName("WINDOWS-1252");
+
+	private static final Pattern FILE_DATE = Pattern.compile("^combat_(\\d{4})-(\\d{2})-(\\d{2})_(\\d{2})_(\\d{2})_(\\d{2})_(\\d{6})\\.txt$");
+	private static final Pattern PLAYER_NAME = Pattern.compile("^\\[[^\\]]+\\] \\[@([^#|]+)#");
+	private static final Pattern TIME = Pattern.compile("^\\[(\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3})\\]");
+	private static final Pattern AREA = Pattern.compile("AreaEntered \\{\\d+\\}:\\s*(.*?)\\s*\\{(\\d+)\\}(?:\\s+(\\d+) Player ([^{]+?))?(?:\\s+\\{\\d+\\})?\\]");
+
+	private static final String ENTER_COMBAT = "EnterCombat {836045448945489}";
+	private static final String EXIT_COMBAT = "ExitCombat {836045448945490}";
+	private static final String DEATH = "Death {836045448945493}";
+	private static final String REVIVED = "Revived {836045448945494}";
+	private static final String ABILITY_ACTIVATE = "AbilityActivate {836045448945479}";
+	private static final String REMOVE_EFFECT = "RemoveEffect {836045448945478}";
+	private static final String TARGET_SET = "TargetSet {836045448953668}";
+
+	public static final class Kill {
+		public final String character;
+		public final long areaId;
+		public final int bossIndex;
+		public final String bossName;
+		public final String tier;
+		public final int size;
+		public final long timestampUtcMs;
+
+		public Kill(final String character, final long areaId, final int bossIndex, final String bossName, final String tier, final int size, final long timestampUtcMs) {
+			this.character = character;
+			this.areaId = areaId;
+			this.bossIndex = bossIndex;
+			this.bossName = bossName;
+			this.tier = tier;
+			this.size = size;
+			this.timestampUtcMs = timestampUtcMs;
+		}
+	}
+
+	public static final class ParseResult {
+		public final Map<String, Long> lastSeen;
+		public final List<Kill> kills;
+
+		ParseResult(final Map<String, Long> lastSeen, final List<Kill> kills) {
+			this.lastSeen = lastSeen;
+			this.kills = kills;
+		}
+	}
+
+	private static final class KillRef {
+		final Boss boss;
+		final int groupIndex;
+
+		KillRef(final Boss boss, final int groupIndex) {
+			this.boss = boss;
+			this.groupIndex = groupIndex;
+		}
+	}
+
+	private static final class TriggerRef {
+		final Boss boss;
+		final Trigger trigger;
+
+		TriggerRef(final Boss boss, final Trigger trigger) {
+			this.boss = boss;
+			this.trigger = trigger;
+		}
+	}
+
+	private static final class AreaRuntime {
+		final Operation operation;
+		final List<TriggerRef> targetSetRefs = new ArrayList<>();
+		final List<TriggerRef> abilityRefs = new ArrayList<>();
+		final List<TriggerRef> removeEffectRefs = new ArrayList<>();
+		final List<TriggerRef> npcAppearsRefs = new ArrayList<>();
+		final List<TriggerRef> hpBelowRefs = new ArrayList<>();
+		final List<String> abilityTokens = new ArrayList<>();
+		final List<String> npcTokens = new ArrayList<>();
+		final List<String> hpTokens = new ArrayList<>();
+
+		AreaRuntime(final Operation operation) {
+			this.operation = operation;
+			for (final Boss b : operation.bosses) {
+				for (final Trigger t : b.triggers) {
+					final TriggerRef ref = new TriggerRef(b, t);
+					switch (t.type) {
+						case TARGET_SET:
+							targetSetRefs.add(ref);
+							break;
+						case ABILITY_CAST:
+						case ABILITY:
+							abilityRefs.add(ref);
+							for (final Long id : t.ids) {
+								abilityTokens.add("{" + id + "}");
+							}
+							break;
+						case EFFECT_REMOVED:
+							removeEffectRefs.add(ref);
+							break;
+						case NPC_APPEARS:
+							npcAppearsRefs.add(ref);
+							for (final Long id : t.ids) {
+								npcTokens.add("{" + id + "}");
+								npcTokens.add("{" + id + ":");
+							}
+							break;
+						case BOSS_HP_BELOW:
+							hpBelowRefs.add(ref);
+							for (final Long id : t.ids) {
+								hpTokens.add("{" + id + "}");
+								hpTokens.add("{" + id + ":");
+							}
+							break;
+						default:
+							break;
+					}
+				}
+			}
+		}
+
+		boolean hasTargetSet() { return !targetSetRefs.isEmpty(); }
+		boolean hasAbility() { return !abilityRefs.isEmpty(); }
+		boolean hasRemoveEffect() { return !removeEffectRefs.isEmpty(); }
+		boolean hasNpcAppears() { return !npcAppearsRefs.isEmpty(); }
+		boolean hasHpBelow() { return !hpBelowRefs.isEmpty(); }
+		boolean containsToken(final List<String> tokens, final String line) {
+			for (final String tok : tokens) {
+				if (line.contains(tok)) return true;
+			}
+			return false;
+		}
+	}
+
+	private final LockoutCatalog catalog;
+	private String activeCharacter;
+	private final Map<Long, KillRef> killIndex = new HashMap<>();
+	private final Map<Long, List<TriggerRef>> deathTriggerIndex = new HashMap<>();
+	private final Map<Long, AreaRuntime> areaRuntime = new HashMap<>();
+
+	public LockoutLogParser(final LockoutCatalog catalog) {
+		this.catalog = catalog;
+		for (final Operation op : catalog.getOperations()) {
+			for (final Boss b : op.bosses) {
+				for (int gi = 0; gi < b.killGroups.size(); gi++) {
+					for (final Long id : b.killGroups.get(gi).ids) {
+						killIndex.putIfAbsent(id, new KillRef(b, gi));
+					}
+				}
+				for (final Trigger t : b.triggers) {
+					if (t.type == Trigger.Type.ENTITY_DEATH) {
+						final TriggerRef ref = new TriggerRef(b, t);
+						for (final Long id : t.ids) {
+							deathTriggerIndex.computeIfAbsent(id, k -> new ArrayList<>()).add(ref);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private AreaRuntime getRuntime(final Operation op) {
+		return areaRuntime.computeIfAbsent(op.areaId, id -> new AreaRuntime(op));
+	}
+
+	public ParseResult parse(final File file) {
+		LocalDate fileDate = null;
+		final Matcher fm = FILE_DATE.matcher(file.getName());
+		if (fm.matches()) {
+			try {
+				fileDate = LocalDate.of(Integer.parseInt(fm.group(1)), Integer.parseInt(fm.group(2)), Integer.parseInt(fm.group(3)));
+			} catch (Exception ignored) {
+			}
+		}
+		if (fileDate == null) {
+			fileDate = Instant.ofEpochMilli(file.lastModified()).atZone(ZoneId.systemDefault()).toLocalDate();
+		}
+		final ZoneId zone = ZoneId.systemDefault();
+		int dayOffset = 0;
+		long prevClock = -1;
+		String character = null;
+		this.activeCharacter = null;
+		final Map<String, Long> lastSeen = new LinkedHashMap<>();
+		final List<Kill> kills = new ArrayList<>();
+
+		boolean inCombat = false;
+		long currentAreaId = 0;
+		String currentTier = null;
+		int currentSize = 8;
+		AreaRuntime currentRuntime = null;
+
+		final Map<String, Set<Long>> deadKillTargets = new HashMap<>();
+		final Set<String> killedThisPull = new HashSet<>();
+
+		try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), LOG_CHARSET), 1 << 20)) {
+			String line;
+			int lineNo = 0;
+			while ((line = reader.readLine()) != null) {
+				lineNo++;
+				if (lineNo == 1) {
+					final Matcher pm = PLAYER_NAME.matcher(line);
+					if (pm.find()) {
+						character = pm.group(1);
+						this.activeCharacter = character;
+					}
+				}
+				// timestamp (only parsed for lines that can matter)
+				final boolean isArea = line.contains("AreaEntered");
+				final boolean isEnterExit = line.contains(ENTER_COMBAT) || line.contains(EXIT_COMBAT);
+				final boolean isRevive = line.contains(REVIVED);
+				final boolean isDeath = line.contains(DEATH);
+				final boolean isTargetSet = currentRuntime != null && currentRuntime.hasTargetSet() && line.contains(TARGET_SET);
+				final boolean isRemove = currentRuntime != null && currentRuntime.hasRemoveEffect() && line.contains(REMOVE_EFFECT);
+				final boolean isAbilityEvent = line.contains(ABILITY_ACTIVATE) && currentRuntime != null && currentRuntime.hasAbility();
+				final boolean isAbilityToken = !isAbilityEvent && currentRuntime != null && currentRuntime.hasAbility()
+						&& line.indexOf('{') >= 0 && currentRuntime.containsToken(currentRuntime.abilityTokens, line);
+				final boolean isAbility = isAbilityEvent || isAbilityToken;
+				final boolean isNpc = currentRuntime != null && currentRuntime.hasNpcAppears()
+						&& currentRuntime.containsToken(currentRuntime.npcTokens, line);
+				final boolean isHp = currentRuntime != null && currentRuntime.hasHpBelow()
+						&& currentRuntime.containsToken(currentRuntime.hpTokens, line);
+				if (!(isArea || isEnterExit || isRevive || isDeath || isTargetSet || isAbility || isRemove || isNpc || isHp)) {
+					continue;
+				}
+
+				final Matcher tm = TIME.matcher(line);
+				if (!tm.find()) {
+					continue;
+				}
+				final int hh = Integer.parseInt(tm.group(1));
+				final int mm = Integer.parseInt(tm.group(2));
+				final int ss = Integer.parseInt(tm.group(3));
+				final int ms = Integer.parseInt(tm.group(4));
+				final long clock = ((hh * 60L + mm) * 60L + ss) * 1000L + ms;
+				if (prevClock >= 0 && clock < prevClock - 12L * 3600_000L) {
+					dayOffset++;
+				}
+				prevClock = clock;
+				final LocalDateTime ldt = fileDate.plusDays(dayOffset).atTime(LocalTime.of(hh, mm, ss, ms * 1_000_000));
+				final long tsUtc = ldt.atZone(zone).toInstant().toEpochMilli();
+				if (character != null) {
+					lastSeen.merge(character, tsUtc, Math::max);
+				}
+
+				if (isArea) {
+					final Matcher pm = PLAYER_NAME.matcher(line);
+					if (pm.find()) {
+						final String newCharacter = pm.group(1);
+						if (!newCharacter.isEmpty() && !newCharacter.equals(character)) {
+							character = newCharacter;
+							this.activeCharacter = newCharacter;
+							lastSeen.putIfAbsent(newCharacter, tsUtc);
+							inCombat = false;
+							deadKillTargets.clear();
+							killedThisPull.clear();
+						}
+					}
+					final Matcher am = AREA.matcher(line);
+					if (am.find()) {
+						final long areaId;
+						try {
+							areaId = Long.parseLong(am.group(2));
+						} catch (Exception e) {
+							continue;
+						}
+						final Operation op = catalog.getOperation(areaId);
+						// area change resets the pull trackers
+						deadKillTargets.clear();
+						killedThisPull.clear();
+						if (op != null) {
+							currentAreaId = areaId;
+							if (am.group(4) != null) {
+								currentTier = normalizeTier(am.group(4));
+							} else {
+								currentTier = null;
+							}
+							currentSize = am.group(3) != null ? Integer.parseInt(am.group(3)) : 8;
+							currentRuntime = getRuntime(op);
+						} else {
+							currentAreaId = 0;
+							currentTier = null;
+							currentRuntime = null;
+						}
+					}
+					// first line also can carry character name (already captured)
+					continue;
+				}
+
+				final boolean sourceIsSelf = character != null && isSourceLogger(line, character);
+
+				if (isEnterExit && sourceIsSelf) {
+					if (line.contains(ENTER_COMBAT)) {
+						if (!inCombat) {
+							inCombat = true;
+							// a new pull begins
+							deadKillTargets.clear();
+							killedThisPull.clear();
+						}
+					} else if (line.contains(EXIT_COMBAT)) {
+						inCombat = false;
+					}
+					continue;
+				}
+
+				if (isRevive && (sourceIsSelf || targetContainsLogger(line, character))) {
+					final String bracket = sourceIsSelf ? getBracket(line, 1) : getBracket(line, 2);
+					if (bracket != null) {
+						final double[] hp = parseHp(bracket);
+						// full-health revive is an out-of-combat respawn; partial is a battle rez
+						if (hp != null && hp[1] > 0 && hp[0] / hp[1] >= 0.999) {
+							inCombat = false;
+							// new pull starts after respawn
+							deadKillTargets.clear();
+							killedThisPull.clear();
+						}
+					}
+					continue;
+				}
+
+				if (isDeath) {
+					if (targetContainsLogger(line, character) || (sourceIsSelf && "=".equals(getBracket(line, 2)))) {
+						// own death: wait for revive before resetting anything
+						continue;
+					}
+					final String targetBracket = getBracket(line, 2);
+					if (targetBracket == null) {
+						continue;
+					}
+					final long guid = parseNpcGuid(targetBracket);
+					if (guid == 0) {
+						continue;
+					}
+					// entity death triggers (e.g. Handler Murdok, Machine Core, Shelleigh)
+					final List<TriggerRef> dts = deathTriggerIndex.get(guid);
+					if (dts != null) {
+						for (final TriggerRef ref : dts) {
+							fireTrigger(ref.boss, tsUtc, currentAreaId, currentTier, currentSize, killedThisPull, kills);
+						}
+					}
+					final KillRef kr = killIndex.get(guid);
+					if (kr != null && currentAreaId == kr.boss.operation.areaId) {
+						final Set<Long> dead = deadKillTargets.computeIfAbsent(kr.boss.key(), k -> new HashSet<>());
+						dead.add(guid);
+						checkKillGroups(kr.boss, dead, tsUtc, currentTier, currentSize, killedThisPull, kills);
+					}
+					continue;
+				}
+
+				if (currentRuntime == null || currentAreaId == 0 || currentTier == null) {
+					continue;
+				}
+
+				if (isTargetSet) {
+					final String targetBracket = getBracket(line, 2);
+					final long guid = targetBracket != null ? parseNpcGuid(targetBracket) : 0;
+					if (guid != 0) {
+						for (final TriggerRef ref : currentRuntime.targetSetRefs) {
+							if (ref.trigger.ids.contains(guid)) {
+								fireTrigger(ref.boss, tsUtc, currentAreaId, currentTier, currentSize, killedThisPull, kills);
+							}
+						}
+					}
+					continue;
+				}
+
+				if (isRemove) {
+					final long guid = parseRemoveEffectGuid(line);
+					if (guid != 0) {
+						for (final TriggerRef ref : currentRuntime.removeEffectRefs) {
+							if (ref.trigger.ids.contains(guid)) {
+								fireTrigger(ref.boss, tsUtc, currentAreaId, currentTier, currentSize, killedThisPull, kills);
+							}
+						}
+					}
+					continue;
+				}
+
+				if (isAbility) {
+					final String abilityBracket = getBracket(line, 3);
+					final long guid = abilityBracket != null ? parseNpcGuid(abilityBracket) : 0;
+					if (guid != 0) {
+						for (final TriggerRef ref : currentRuntime.abilityRefs) {
+							if (ref.trigger.ids.contains(guid)) {
+								fireTrigger(ref.boss, tsUtc, currentAreaId, currentTier, currentSize, killedThisPull, kills);
+							}
+						}
+					}
+					continue;
+				}
+
+				if (isNpc) {
+					for (final TriggerRef ref : currentRuntime.npcAppearsRefs) {
+						for (final Long id : ref.trigger.ids) {
+							if (containsNpcId(line, id)) {
+								fireTrigger(ref.boss, tsUtc, currentAreaId, currentTier, currentSize, killedThisPull, kills);
+								break;
+							}
+						}
+					}
+					continue;
+				}
+
+				if (isHp) {
+					final String targetBracket = getBracket(line, 2);
+					final long guid = targetBracket != null ? parseNpcGuid(targetBracket) : 0;
+					final double[] hp = targetBracket != null ? parseHp(targetBracket) : null;
+					if (guid != 0 && hp != null && hp[1] > 0) {
+						final double pct = hp[0] * 100.0 / hp[1];
+						for (final TriggerRef ref : currentRuntime.hpBelowRefs) {
+							if (ref.trigger.ids.contains(guid) && pct <= ref.trigger.hp) {
+								fireTrigger(ref.boss, tsUtc, currentAreaId, currentTier, currentSize, killedThisPull, kills);
+							}
+						}
+					}
+					continue;
+				}
+			}
+		} catch (Exception e) {
+			// unreadable or partially written log: keep whatever was parsed so far
+		}
+		return new ParseResult(lastSeen, kills);
+	}
+
+
+	private void checkKillGroups(final Boss boss, final Set<Long> dead, final long tsUtc,
+			final String tier, final int size, final Set<String> killedThisPull, final List<Kill> kills) {
+		if (killedThisPull.contains(boss.key())) {
+			return;
+		}
+		if (boss.killGroups.isEmpty()) {
+			return;
+		}
+		if (boss.killGroups.size() == 1) {
+			final KillGroup g = boss.killGroups.get(0);
+			if (g.ids.size() > 12) {
+				// council-style encounter: many spawned targets in one group
+				final int required = size == 16 ? 16 : 8;
+				if (dead.size() >= required) {
+					recordKill(boss, tsUtc, tier, size, killedThisPull, kills);
+				}
+				return;
+			}
+			for (final Long id : dead) {
+				if (g.ids.contains(id)) {
+					recordKill(boss, tsUtc, tier, size, killedThisPull, kills);
+					return;
+				}
+			}
+			return;
+		}
+		for (final KillGroup g : boss.killGroups) {
+			boolean groupDead = false;
+			for (final Long id : dead) {
+				if (g.ids.contains(id)) {
+					groupDead = true;
+					break;
+				}
+			}
+			if (!groupDead) {
+				return;
+			}
+		}
+		recordKill(boss, tsUtc, tier, size, killedThisPull, kills);
+	}
+
+	private void fireTrigger(final Boss boss, final long tsUtc, final long currentAreaId,
+			final String tier, final int size, final Set<String> killedThisPull, final List<Kill> kills) {
+		if (boss.operation.areaId != currentAreaId) {
+			return;
+		}
+		recordKill(boss, tsUtc, tier, size, killedThisPull, kills);
+	}
+
+	private void recordKill(final Boss boss, final long tsUtc, final String tier, final int size,
+			final Set<String> killedThisPull, final List<Kill> kills) {
+		if (tier == null || !boss.existsAt(tier, size)) {
+			return;
+		}
+		if (!killedThisPull.add(boss.key())) {
+			return;
+		}
+		kills.add(new Kill(activeCharacter != null ? activeCharacter : "", boss.operation.areaId, boss.index, boss.name, tier, size, tsUtc));
+	}
+
+	private static boolean containsNpcId(final String line, final long id) {
+		final String s = Long.toString(id);
+		return line.contains("{" + s + "}") || line.contains("{" + s + ":");
+	}
+
+	private static boolean isSourceLogger(final String line, final String character) {
+		if (character == null) {
+			return false;
+		}
+		final int idx = line.indexOf("] [@");
+		return idx >= 0 && line.startsWith("@", idx + 3) && line.startsWith(character + "#", idx + 4);
+	}
+
+	private static boolean targetContainsLogger(final String line, final String character) {
+		if (character == null) {
+			return false;
+		}
+		final String target = getBracket(line, 2);
+		return target != null && target.startsWith("@" + character + "#");
+	}
+
+	private static String getBracket(final String line, final int index) {
+		int seen = 0;
+		int i = 0;
+		final int len = line.length();
+		while (i < len) {
+			if (line.charAt(i) == '[') {
+				final int end = line.indexOf(']', i + 1);
+				if (end < 0) {
+					return null;
+				}
+				if (seen == index) {
+					return line.substring(i + 1, end);
+				}
+				seen++;
+				i = end + 1;
+			} else {
+				i++;
+			}
+		}
+		return null;
+	}
+
+	private static long parseNpcGuid(final String bracket) {
+		final int open = bracket.indexOf('{');
+		if (open < 0) {
+			return 0;
+		}
+		int end = open + 1;
+		while (end < bracket.length() && Character.isDigit(bracket.charAt(end))) {
+			end++;
+		}
+		if (end == open + 1) {
+			return 0;
+		}
+		try {
+			return Long.parseLong(bracket.substring(open + 1, end));
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	private static long parseRemoveEffectGuid(final String line) {
+		final int start = line.indexOf(REMOVE_EFFECT);
+		if (start < 0) {
+			return 0;
+		}
+		// [RemoveEffect {...}: Effect Name {guid}]
+		final int lastOpen = line.lastIndexOf('{', line.indexOf(']', start));
+		final int close = lastOpen >= 0 ? line.indexOf('}', lastOpen) : -1;
+		if (lastOpen < 0 || close < 0) {
+			return 0;
+		}
+		try {
+			return Long.parseLong(line.substring(lastOpen + 1, close));
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	private static double[] parseHp(final String bracket) {
+		final int hp = bracket.lastIndexOf('|');
+		if (hp < 0) {
+			return null;
+		}
+		final String tail = bracket.substring(hp);
+		final int open = tail.indexOf('(');
+		final int slash = tail.indexOf('/');
+		final int close = tail.indexOf(')');
+		if (open < 0 || slash < 0 || close < 0) {
+			return null;
+		}
+		try {
+			return new double[]{Double.parseDouble(tail.substring(open + 1, slash)), Double.parseDouble(tail.substring(slash + 1, close))};
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	private static String normalizeTier(final String raw) {
+		final String t = raw.trim().toLowerCase();
+		if (t.contains("story")) {
+			return "story";
+		}
+		if (t.contains("veteran") || t.contains("hard")) {
+			return "veteran";
+		}
+		if (t.contains("master") || t.contains("nightmare")) {
+			return "master";
+		}
+		return null;
+	}
+}
