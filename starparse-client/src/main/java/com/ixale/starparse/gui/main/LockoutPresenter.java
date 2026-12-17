@@ -61,6 +61,8 @@ public class LockoutPresenter implements Initializable {
 	private static final List<String> TIERS = Arrays.asList("story", "veteran", "master");
 	private static final String SORT_ASC_ARROW = "\u25B2";
 	private static final String SORT_DESC_ARROW = "\u25BC";
+	private static final double CHAR_WIDTH = 170;
+	private static final double OP_WIDTH = 102;
 	private static final DateTimeFormatter LAST_SEEN_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter RESET_LOCAL_FMT = DateTimeFormatter.ofPattern("EEE h:mm a z", Locale.ENGLISH);
@@ -106,6 +108,9 @@ public class LockoutPresenter implements Initializable {
 		clock = new Timeline(new KeyFrame(Duration.seconds(30), e -> updateResetClock()));
 		clock.setCycleCount(Timeline.INDEFINITE);
 		clock.play();
+		if (matrixScroll != null) {
+			matrixScroll.viewportBoundsProperty().addListener((obs, oldBounds, newBounds) -> updateMatrixWidth());
+		}
 
 		showPlaceholder("Select the Lockouts tab to scan your combat logs.");
 	}
@@ -298,12 +303,16 @@ public class LockoutPresenter implements Initializable {
 		matrixGrid.getColumnConstraints().clear();
 		matrixGrid.getRowConstraints().clear();
 
-		final double charWidth = 170;
-		final double opWidth = 102;
+		final double charWidth = CHAR_WIDTH;
+		final double opWidth = OP_WIDTH;
 		matrixGrid.getColumnConstraints().add(fixedColumn(charWidth));
 		for (int i = 0; i < ops.size(); i++) {
 			matrixGrid.getColumnConstraints().add(fixedColumn(opWidth));
 		}
+		final ColumnConstraints fillerColumn = new ColumnConstraints();
+		fillerColumn.setMinWidth(0);
+		fillerColumn.setHgrow(Priority.ALWAYS);
+		matrixGrid.getColumnConstraints().add(fillerColumn);
 
 		// header row
 		final boolean charSortActive = sortOperationAreaId == null;
@@ -313,9 +322,20 @@ public class LockoutPresenter implements Initializable {
 		charHeader.setPrefWidth(charWidth);
 		charHeader.setMaxWidth(charWidth);
 		charHeader.setCursor(Cursor.HAND);
+		charHeader.setAlignment(Pos.TOP_LEFT);
+		charHeader.setMaxHeight(Double.MAX_VALUE);
 		charHeader.setOnMouseClicked(e -> handleCharacterSort());
 		Tooltip.install(charHeader, new Tooltip("Click to sort by character name (A-Z / Z-A)"));
 		matrixGrid.add(charHeader, 0, 0);
+		final Label headerFiller = new Label();
+		headerFiller.getStyleClass().add("lockout-header-cell");
+		headerFiller.setMinWidth(0);
+		headerFiller.setMaxWidth(Double.MAX_VALUE);
+		headerFiller.setMaxHeight(Double.MAX_VALUE);
+		GridPane.setHgrow(headerFiller, Priority.ALWAYS);
+		GridPane.setFillWidth(headerFiller, true);
+		GridPane.setFillHeight(headerFiller, true);
+		matrixGrid.add(headerFiller, ops.size() + 1, 0);
 
 		final int[] lockedCounts = new int[ops.size()];
 		for (int oi = 0; oi < ops.size(); oi++) {
@@ -338,6 +358,7 @@ public class LockoutPresenter implements Initializable {
 			cell.setMinWidth(opWidth);
 			cell.setPrefWidth(opWidth);
 			cell.setMaxWidth(opWidth);
+			cell.setMaxHeight(Double.MAX_VALUE);
 			cell.setAlignment(Pos.TOP_LEFT);
 			cell.setCursor(Cursor.HAND);
 			cell.setOnMouseClicked(e -> handleOperationSort(op));
@@ -372,6 +393,7 @@ public class LockoutPresenter implements Initializable {
 			empty.getStyleClass().add("lockout-empty");
 			empty.setPadding(new Insets(28, 16, 28, 16));
 			matrixGrid.add(empty, 0, 1, ops.size() + 1, 1);
+			updateMatrixWidth();
 			return;
 		}
 
@@ -420,6 +442,20 @@ public class LockoutPresenter implements Initializable {
 				}
 				matrixGrid.add(cell, oi + 1, gridRow);
 			}
+		}
+		updateMatrixWidth();
+	}
+
+	private void updateMatrixWidth() {
+		if (matrixGrid == null || matrixScroll == null || snapshot == null) {
+			return;
+		}
+		final double contentWidth = CHAR_WIDTH + snapshot.operations.size() * OP_WIDTH;
+		final double viewportWidth = matrixScroll.getViewportBounds() != null ? matrixScroll.getViewportBounds().getWidth() : 0;
+		final double width = Math.max(contentWidth, viewportWidth);
+		if (Math.abs(matrixGrid.getPrefWidth() - width) > 0.5 || Math.abs(matrixGrid.getMinWidth() - width) > 0.5) {
+			matrixGrid.setMinWidth(width);
+			matrixGrid.setPrefWidth(width);
 		}
 	}
 
