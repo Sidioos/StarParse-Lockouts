@@ -415,6 +415,7 @@ public final class LockoutService {
 
 	private static final Map<String, String> SERVER_NAMES = new HashMap<>();
 	static {
+		SERVER_NAMES.put("he1", "SWTOR Classic");
 		SERVER_NAMES.put("he605", "Public Test Server");
 		SERVER_NAMES.put("he8000", "Shae Vizla");
 		SERVER_NAMES.put("he3000", "Star Forge");
