@@ -45,8 +45,6 @@ The parser now uses the player's health on the `Revived` log line:
 - **Revived at partial health** (e.g. an in-combat battle rez at ~25% HP) → the same combat
   continues across the death.
 
-Death position is not used.
-
 ## Build
 
 The project is the original Maven layout (`starparse-shared`, `starparse-client`), Java 26 +
