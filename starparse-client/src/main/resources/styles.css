@@ -1181,3 +1181,6 @@ Text {
 .lockout-legend-seg.tier-master {
     -fx-background-color: #d9534f;
 }
+.lockout-header-clickable {
+    -fx-cursor: hand;
+}

@@ -17,6 +17,9 @@ your combat logs, in the style of BARAS's character lockouts view.
   lockout window.
 - **Difficulty toggles**: `SM` (Story), `VM` (Veteran), `NiM` (Master). Clicking one isolates that
   difficulty (filtering out the other two); click the isolated toggle again to show all three.
+- **Sorting**: click **CHARACTER** to sort alphabetically (click again to reverse); click any
+  operation header to sort by that operation's lockout progress (full first, click again for
+  empty first).
 - **Show all** displays every character found in the logs, not just those with an active
   lockout. **Search** filters by character or operation.
 - **Reset rules** match BARAS:

@@ -15,6 +15,7 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -58,6 +59,8 @@ public class LockoutPresenter implements Initializable {
 	private static final Logger logger = LoggerFactory.getLogger(LockoutPresenter.class);
 
 	private static final List<String> TIERS = Arrays.asList("story", "veteran", "master");
+	private static final String SORT_ASC_ARROW = "\u25B2";
+	private static final String SORT_DESC_ARROW = "\u25BC";
 	private static final DateTimeFormatter LAST_SEEN_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter RESET_LOCAL_FMT = DateTimeFormatter.ofPattern("EEE h:mm a z", Locale.ENGLISH);
@@ -87,6 +90,8 @@ public class LockoutPresenter implements Initializable {
 	private boolean scannedOnce = false;
 	private boolean scanning = false;
 	private Timeline clock;
+	private Long sortOperationAreaId = null;
+	private boolean sortAscending = true;
 
 	@Override
 	public void initialize(final URL url, final ResourceBundle resourceBundle) {
@@ -282,6 +287,18 @@ public class LockoutPresenter implements Initializable {
 			rows.add(row);
 		}
 
+		Operation sortOperation = null;
+		if (sortOperationAreaId != null) {
+			for (final Operation op : ops) {
+				if (sortOperationAreaId.equals(op.areaId)) {
+					sortOperation = op;
+					break;
+				}
+			}
+		}
+		final Operation activeSortOperation = sortOperation;
+		rows.sort((a, b) -> compareRows(a, b, activeSortOperation, tiers));
+
 		matrixGrid.getChildren().clear();
 		matrixGrid.getColumnConstraints().clear();
 		matrixGrid.getRowConstraints().clear();
@@ -294,11 +311,15 @@ public class LockoutPresenter implements Initializable {
 		}
 
 		// header row
-		final Label charHeader = new Label("CHARACTER");
-		charHeader.getStyleClass().add("lockout-header-cell");
+		final boolean charSortActive = sortOperationAreaId == null;
+		final Label charHeader = new Label("CHARACTER" + (charSortActive ? " " + sortArrow() : ""));
+		charHeader.getStyleClass().addAll("lockout-header-cell", "lockout-header-clickable");
 		charHeader.setMinWidth(charWidth);
 		charHeader.setPrefWidth(charWidth);
 		charHeader.setMaxWidth(charWidth);
+		charHeader.setCursor(Cursor.HAND);
+		charHeader.setOnMouseClicked(e -> handleCharacterSort());
+		Tooltip.install(charHeader, new Tooltip("Click to sort by character name (A-Z / Z-A)"));
 		matrixGrid.add(charHeader, 0, 0);
 
 		final int[] lockedCounts = new int[ops.size()];
@@ -316,15 +337,18 @@ public class LockoutPresenter implements Initializable {
 
 		for (int oi = 0; oi < ops.size(); oi++) {
 			final Operation op = ops.get(oi);
+			final boolean opSortActive = sortOperationAreaId != null && sortOperationAreaId.equals(op.areaId);
 			final VBox cell = new VBox(1);
-			cell.getStyleClass().add("lockout-header-cell");
+			cell.getStyleClass().addAll("lockout-header-cell", "lockout-header-clickable");
 			cell.setMinWidth(opWidth);
 			cell.setPrefWidth(opWidth);
 			cell.setMaxWidth(opWidth);
 			cell.setAlignment(Pos.TOP_LEFT);
+			cell.setCursor(Cursor.HAND);
+			cell.setOnMouseClicked(e -> handleOperationSort(op));
 			final HBox top = new HBox(4);
 			top.setAlignment(Pos.TOP_LEFT);
-			final Label name = new Label(op.name);
+			final Label name = new Label(op.name + (opSortActive ? " " + sortArrow() : ""));
 			name.getStyleClass().add("lockout-header-name");
 			name.setWrapText(true);
 			name.setPrefWidth(opWidth - 24);
@@ -339,7 +363,7 @@ public class LockoutPresenter implements Initializable {
 			final Label sub = new Label(op.bossesAt("story", 8).isEmpty() ? "" : operationModeSummary(op));
 			sub.getStyleClass().add("lockout-header-sub");
 			cell.getChildren().addAll(top, sub);
-			final Tooltip tip = new Tooltip(operationTooltip(op));
+			final Tooltip tip = new Tooltip(operationTooltip(op) + "\nClick to sort by full/empty lockouts");
 			Tooltip.install(cell, tip);
 			matrixGrid.add(cell, oi + 1, 0);
 		}
@@ -402,6 +426,68 @@ public class LockoutPresenter implements Initializable {
 				matrixGrid.add(cell, oi + 1, gridRow);
 			}
 		}
+	}
+
+	private void handleCharacterSort() {
+		if (sortOperationAreaId == null) {
+			sortAscending = !sortAscending;
+		} else {
+			sortOperationAreaId = null;
+			sortAscending = true;
+		}
+		rebuildMatrix();
+	}
+
+	private void handleOperationSort(final Operation op) {
+		if (sortOperationAreaId != null && sortOperationAreaId.equals(op.areaId)) {
+			sortAscending = !sortAscending;
+		} else {
+			sortOperationAreaId = op.areaId;
+			sortAscending = false;
+		}
+		rebuildMatrix();
+	}
+
+	private String sortArrow() {
+		return sortAscending ? SORT_ASC_ARROW : SORT_DESC_ARROW;
+	}
+
+	private int compareRows(final CharacterRow a, final CharacterRow b, final Operation sortOperation, final List<String> tiers) {
+		int cmp;
+		if (sortOperation == null) {
+			cmp = a.name.compareToIgnoreCase(b.name);
+			if (!sortAscending) {
+				cmp = -cmp;
+			}
+			return cmp;
+		}
+		cmp = Double.compare(operationProgress(a, sortOperation, tiers), operationProgress(b, sortOperation, tiers));
+		if (!sortAscending) {
+			cmp = -cmp;
+		}
+		if (cmp == 0) {
+			cmp = a.name.compareToIgnoreCase(b.name);
+		}
+		return cmp;
+	}
+
+	private double operationProgress(final CharacterRow row, final Operation op, final List<String> tiers) {
+		double best = 0;
+		for (final String tier : tiers) {
+			final Lockout lock = row.lockout(op.areaId, tier);
+			if (lock == null) {
+				continue;
+			}
+			final int total = Math.max(lock.totalBosses, lock.lockedBosses.size());
+			if (total <= 0) {
+				continue;
+			}
+			final double progress = lock.isFull() ? 1.0 : (double) lock.lockedBosses.size() / total;
+			if (progress > best) {
+				best = progress;
+			}
+		}
+		return best;
 	}
 
 	private static ColumnConstraints fixedColumn(final double width) {
