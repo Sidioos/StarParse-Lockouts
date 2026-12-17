@@ -24,7 +24,7 @@
         <Insets bottom="5.0" left="8.0" right="8.0" top="6.0" />
       </padding>
     </HBox>
-    <StackPane fx:id="headerPane" alignment="TOP_LEFT" maxHeight="-Infinity" minHeight="-Infinity" prefHeight="-1.0" styleClass="lockout-header-pane" VBox.vgrow="NEVER">
+    <StackPane fx:id="headerPane" alignment="TOP_LEFT" maxHeight="-Infinity" minHeight="-Infinity" minWidth="0.0" prefHeight="-1.0" styleClass="lockout-header-pane" VBox.vgrow="NEVER">
       <children>
         <GridPane fx:id="headerGrid" hgap="0.0" styleClass="lockout-grid" vgap="0.0" />
       </children>
