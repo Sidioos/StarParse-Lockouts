@@ -122,10 +122,30 @@ public class LockoutPresenter implements Initializable {
 	}
 
 	private void handleTierToggle(final ToggleButton clicked) {
-		if (!storyToggle.isSelected() && !veteranToggle.isSelected() && !masterToggle.isSelected()) {
-			clicked.setSelected(true);
+		if (!clicked.isSelected()) {
+			final boolean othersStillSelected = (clicked != storyToggle && storyToggle.isSelected())
+					|| (clicked != veteranToggle && veteranToggle.isSelected())
+					|| (clicked != masterToggle && masterToggle.isSelected());
+			if (othersStillSelected) {
+				// All modes were on; the click turned one off. Isolate the clicked mode instead.
+				selectOnly(clicked);
+			} else {
+				// The isolated mode was clicked again; restore all modes.
+				storyToggle.setSelected(true);
+				veteranToggle.setSelected(true);
+				masterToggle.setSelected(true);
+			}
+		} else {
+			// Selecting a different mode while another is isolated filters to the clicked mode.
+			selectOnly(clicked);
 		}
 		rebuildMatrix();
+	}
+
+	private void selectOnly(final ToggleButton only) {
+		storyToggle.setSelected(only == storyToggle);
+		veteranToggle.setSelected(only == veteranToggle);
+		masterToggle.setSelected(only == masterToggle);
 	}
 
 	private List<String> selectedTiers() {

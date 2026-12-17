@@ -15,7 +15,8 @@ your combat logs, in the style of BARAS's character lockouts view.
 - **Matrix layout**: characters down the side, operations across the top. Each cell contains a
   segmented bar per locked difficulty, filled up to the furthest boss killed in the current
   lockout window.
-- **Difficulty toggles**: `SM` (Story), `VM` (Veteran), `NiM` (Master).
+- **Difficulty toggles**: `SM` (Story), `VM` (Veteran), `NiM` (Master). Clicking one isolates that
+  difficulty (filtering out the other two); click the isolated toggle again to show all three.
 - **Show all** displays every character found in the logs, not just those with an active
   lockout. **Search** filters by character or operation.
 - **Reset rules** match BARAS:
