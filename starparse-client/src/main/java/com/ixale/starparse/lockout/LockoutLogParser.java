@@ -39,6 +39,7 @@ public final class LockoutLogParser {
 	private static final Pattern PLAYER_NAME = Pattern.compile("^\\[[^\\]]+\\] \\[@([^#|]+)#");
 	private static final Pattern TIME = Pattern.compile("^\\[(\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3})\\]");
 	private static final Pattern AREA = Pattern.compile("AreaEntered \\{\\d+\\}:\\s*(.*?)\\s*\\{(\\d+)\\}(?:\\s+(\\d+) Player ([^{]+?))?(?:\\s+\\{\\d+\\})?\\]");
+	private static final Pattern SERVER_ID = Pattern.compile("\\(([A-Za-z]{2}\\d+)\\)\\s*(?:<[^>]*>)?\\s*$");
 
 	private static final String ENTER_COMBAT = "EnterCombat {836045448945489}";
 	private static final String EXIT_COMBAT = "ExitCombat {836045448945490}";
@@ -72,11 +73,13 @@ public final class LockoutLogParser {
 		public final Map<String, Long> lastSeen;
 		public final List<Kill> kills;
 		public final Map<String, List<String>> combatStyles;
+		public final String serverId;
 
-		ParseResult(final Map<String, Long> lastSeen, final List<Kill> kills, final Map<String, List<String>> combatStyles) {
+		ParseResult(final Map<String, Long> lastSeen, final List<Kill> kills, final Map<String, List<String>> combatStyles, final String serverId) {
 			this.lastSeen = lastSeen;
 			this.kills = kills;
 			this.combatStyles = combatStyles;
+			this.serverId = serverId;
 		}
 	}
 
@@ -211,6 +214,7 @@ public final class LockoutLogParser {
 		int dayOffset = 0;
 		long prevClock = -1;
 		String character = null;
+		String serverId = "";
 		this.activeCharacter = null;
 		final Map<String, Long> lastSeen = new LinkedHashMap<>();
 		final List<Kill> kills = new ArrayList<>();
@@ -236,9 +240,19 @@ public final class LockoutLogParser {
 						character = pm.group(1);
 						this.activeCharacter = character;
 					}
+					final Matcher sm = SERVER_ID.matcher(line);
+					if (sm.find()) {
+						serverId = sm.group(1).toLowerCase();
+					}
 				}
 				// timestamp (only parsed for lines that can matter)
 				final boolean isArea = line.contains("AreaEntered");
+				if (isArea && serverId.isEmpty()) {
+					final Matcher sm = SERVER_ID.matcher(line);
+					if (sm.find()) {
+						serverId = sm.group(1).toLowerCase();
+					}
+				}
 				final boolean isEnterExit = line.contains(ENTER_COMBAT) || line.contains(EXIT_COMBAT);
 				final boolean isRevive = line.contains(REVIVED);
 				final boolean isDeath = line.contains(DEATH);
@@ -466,7 +480,7 @@ public final class LockoutLogParser {
 		for (final Map.Entry<String, Set<String>> entry : styleSets.entrySet()) {
 			styles.put(entry.getKey(), new ArrayList<>(entry.getValue()));
 		}
-		return new ParseResult(lastSeen, kills, styles);
+		return new ParseResult(lastSeen, kills, styles, serverId);
 	}
 
 	/** Extracts the Combat Style from a DisciplineChanged line: "Style {id}/Discipline {id}". */

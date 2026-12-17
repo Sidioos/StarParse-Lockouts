@@ -61,7 +61,7 @@ public class LockoutPresenter implements Initializable {
 	private static final List<String> TIERS = Arrays.asList("story", "veteran", "master");
 	private static final String SORT_ASC_ARROW = "\u25B2";
 	private static final String SORT_DESC_ARROW = "\u25BC";
-	private static final double CHAR_WIDTH = 170;
+	private static final double CHAR_WIDTH = 200;
 	private static final double OP_WIDTH = 102;
 	private static final DateTimeFormatter LAST_SEEN_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
@@ -410,18 +410,36 @@ public class LockoutPresenter implements Initializable {
 			final Label name = new Label(row.name);
 			name.getStyleClass().add("lockout-char-name");
 			charCell.getChildren().add(name);
+			final List<String> subParts = new ArrayList<>();
 			if (row.combatStyles != null && !row.combatStyles.isEmpty()) {
 				final List<String> shownStyles = row.combatStyles.size() > 2 ? row.combatStyles.subList(0, 2) : row.combatStyles;
-				final Label styles = new Label(String.join(" / ", shownStyles));
-				styles.getStyleClass().add("lockout-char-style");
-				if (row.combatStyles.size() == 1) {
-					Tooltip.install(styles, new Tooltip("Combat style seen in combat logs (second combat style not seen yet)"));
-				} else if (row.combatStyles.size() > 2) {
-					Tooltip.install(styles, new Tooltip("Combat styles seen in combat logs: " + String.join(", ", row.combatStyles)));
-				} else {
-					Tooltip.install(styles, new Tooltip("Combat styles seen in combat logs"));
+				subParts.add(String.join(" / ", shownStyles));
+			}
+			if (row.serverName != null && !row.serverName.isEmpty()) {
+				subParts.add(row.serverName);
+			}
+			if (!subParts.isEmpty()) {
+				final Label info = new Label(String.join(" \u00B7 ", subParts));
+				info.getStyleClass().add("lockout-char-style");
+				final StringBuilder tip = new StringBuilder();
+				if (row.serverName != null && !row.serverName.isEmpty()) {
+					tip.append("Server: ").append(row.serverName);
+					if (row.serverId != null && !row.serverId.isEmpty()) {
+						tip.append(" (").append(row.serverId).append(")");
+					}
 				}
-				charCell.getChildren().add(styles);
+				if (row.combatStyles != null && !row.combatStyles.isEmpty()) {
+					if (tip.length() > 0) {
+						tip.append("\n");
+					}
+					if (row.combatStyles.size() == 1) {
+						tip.append("Combat style seen: ").append(row.combatStyles.get(0)).append(" (second combat style not seen yet)");
+					} else {
+						tip.append("Combat styles seen: ").append(String.join(", ", row.combatStyles));
+					}
+				}
+				Tooltip.install(info, new Tooltip(tip.toString()));
+				charCell.getChildren().add(info);
 			}
 			final Label seen = new Label(row.lastSeenUtcMs > 0
 					? "Last seen " + LAST_SEEN_FMT.format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(row.lastSeenUtcMs), configuredZone()))
@@ -430,7 +448,8 @@ public class LockoutPresenter implements Initializable {
 			charCell.getChildren().add(seen);
 			final int totalLockouts = (int) row.lockouts.stream().filter(l -> tiers.contains(l.tier)).count();
 			if (totalLockouts > 0) {
-				Tooltip.install(charCell, new Tooltip(row.name + " - " + totalLockouts + " active lockout" + (totalLockouts == 1 ? "" : "s")));
+				final String serverSuffix = row.serverName != null && !row.serverName.isEmpty() ? " (" + row.serverName + ")" : "";
+				Tooltip.install(charCell, new Tooltip(row.name + serverSuffix + " - " + totalLockouts + " active lockout" + (totalLockouts == 1 ? "" : "s")));
 			}
 			matrixGrid.add(charCell, 0, gridRow);
 
@@ -503,6 +522,9 @@ public class LockoutPresenter implements Initializable {
 		int cmp;
 		if (sortOperation == null) {
 			cmp = a.name.compareToIgnoreCase(b.name);
+			if (cmp == 0) {
+				cmp = a.serverName.compareToIgnoreCase(b.serverName);
+			}
 			if (!sortAscending) {
 				cmp = -cmp;
 			}
@@ -514,6 +536,9 @@ public class LockoutPresenter implements Initializable {
 		}
 		if (cmp == 0) {
 			cmp = a.name.compareToIgnoreCase(b.name);
+			if (cmp == 0) {
+				cmp = a.serverName.compareToIgnoreCase(b.serverName);
+			}
 		}
 		return cmp;
 	}
@@ -547,7 +572,9 @@ public class LockoutPresenter implements Initializable {
 	}
 
 	private boolean matchesQuery(final CharacterRow row, final List<Operation> ops, final List<String> tiers, final String query) {
-		if (row.name.toLowerCase(Locale.ENGLISH).contains(query)) {
+		if (row.name.toLowerCase(Locale.ENGLISH).contains(query)
+				|| (row.serverName != null && row.serverName.toLowerCase(Locale.ENGLISH).contains(query))
+				|| (row.serverId != null && row.serverId.toLowerCase(Locale.ENGLISH).contains(query))) {
 			return true;
 		}
 		for (final Lockout l : row.lockouts) {

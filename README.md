@@ -15,9 +15,12 @@ your combat logs, in the style of BARAS's character lockouts view.
 - **Matrix layout**: characters down the side, operations across the top. Each cell contains a
   segmented bar per locked difficulty, filled up to the furthest boss killed in the current
   lockout window.
-- **Combat styles**: beneath each character name, the combat style(s) seen in combat logs are
-  shown (for example `Assassin` or `Assassin / Marauder`). Characters that have only used one
-  combat style so far show that style alone; the second style appears once it is seen in a log.
+- **Combat styles & server**: beneath each character name, the combat style(s) seen in combat logs
+  and the source server are shown (for example `Assassin / Marauder · Satele Shan`). Characters
+  that have only used one combat style so far show that style alone; the second style appears
+  once it is seen in a log. Source servers are read from the server ID in the log's first line
+  (e.g. `he3001` = Satele Shan, `he3000` = Star Forge), so same-named characters on different
+  servers get separate rows.
 - **Difficulty toggles**: `SM` (Story), `VM` (Veteran), `NiM` (Master). Clicking one isolates that
   difficulty (filtering out the other two); click the isolated toggle again to show all three.
 - **Sorting**: click **CHARACTER** to sort alphabetically (click again to reverse); click any
