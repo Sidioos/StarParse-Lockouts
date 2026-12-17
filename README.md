@@ -44,6 +44,9 @@ your combat logs, in the style of BARAS's character lockouts view.
   `tools/gen_catalog.py` from BARAS's `core/definitions/encounters/operations/*.toml`).
 - Scans are cached in `starparse-lockouts.cache` beside StarParse so subsequent refreshes are
   fast; only new or changed log files are re-parsed.
+- **Public Test Server (`he605`) retention:** PTS characters not seen in the last 7 days are
+  automatically removed from the cache, and PTS logs whose last activity is older than 7 days
+  are ignored rather than added.
 
 ### 2. Death/revive combat boundary fix
 

@@ -47,6 +47,8 @@ public final class LockoutService {
 
 	private static final String CACHE_HEADER = "STARPARSE_LOCKOUTS_CACHE";
 	private static final int CACHE_VERSION = 8;
+	private static final String PTS_SERVER_ID = "he605";
+	private static final long PTS_RETENTION_MS = 7L * 24 * 60 * 60 * 1000;
 
 	public interface ProgressListener {
 		void onProgress(int scanned, int total, String fileName);
@@ -209,6 +211,7 @@ public final class LockoutService {
 
 		final Map<String, CacheEntry> next = new LinkedHashMap<>();
 		final Set<String> seen = new HashSet<>();
+		final long cutoff = nowUtcMs - PTS_RETENTION_MS;
 		int scanned = 0;
 		for (final File f : files) {
 			final String path = f.getAbsolutePath();
@@ -218,7 +221,10 @@ public final class LockoutService {
 			CacheEntry entry = cache.get(path);
 			if (entry == null || entry.length != len || entry.modified != mod) {
 				final ParseResult res = parser.parse(f);
-				if (!res.lastSeen.isEmpty()) {
+				if (isPtsServer(res.serverId) && isPtsLogExpired(res, f, cutoff)) {
+					// Old Public Test Server logs are not added to the cache.
+					entry = null;
+				} else if (!res.lastSeen.isEmpty()) {
 					final Map<String, Long> charSeen = new HashMap<>(res.lastSeen);
 					for (final Kill k : res.kills) {
 						if (k.character != null && !k.character.isEmpty()) {
@@ -226,7 +232,16 @@ public final class LockoutService {
 						}
 					}
 					entry = new CacheEntry(path, len, mod, res.serverId, charSeen, res.kills, res.combatStyles);
+					pruneExpiredPts(entry, cutoff);
+					if (isEmptyEntry(entry)) {
+						entry = null;
+					}
 				} else {
+					entry = null;
+				}
+			} else if (entry != null) {
+				pruneExpiredPts(entry, cutoff);
+				if (isEmptyEntry(entry)) {
 					entry = null;
 				}
 			}
@@ -243,6 +258,53 @@ public final class LockoutService {
 		saveCache();
 
 		return buildSnapshot(logDirectory, files.size(), nowUtcMs);
+	}
+
+	private static boolean isPtsServer(final String serverId) {
+		return PTS_SERVER_ID.equalsIgnoreCase(serverId);
+	}
+
+	private static boolean isPtsLogExpired(final ParseResult res, final File file, final long cutoff) {
+		long latest = Long.MIN_VALUE;
+		for (final Long t : res.lastSeen.values()) {
+			if (t != null) {
+				latest = Math.max(latest, t);
+			}
+		}
+		for (final Kill k : res.kills) {
+			latest = Math.max(latest, k.timestampUtcMs);
+		}
+		if (latest == Long.MIN_VALUE) {
+			latest = file.lastModified();
+		}
+		return latest < cutoff;
+	}
+
+	private static void pruneExpiredPts(final CacheEntry entry, final long cutoff) {
+		if (entry == null || !isPtsServer(entry.serverId)) {
+			return;
+		}
+		final Map<String, Long> latest = new HashMap<>(entry.lastSeen);
+		final Set<String> names = new HashSet<>();
+		names.addAll(entry.lastSeen.keySet());
+		names.addAll(entry.combatStyles.keySet());
+		for (final Kill k : entry.kills) {
+			if (k.character != null) {
+				names.add(k.character);
+				latest.merge(k.character, k.timestampUtcMs, Math::max);
+			}
+		}
+		for (final String name : names) {
+			if (latest.getOrDefault(name, 0L) < cutoff) {
+				entry.lastSeen.remove(name);
+				entry.combatStyles.remove(name);
+				entry.kills.removeIf(k -> name.equals(k.character));
+			}
+		}
+	}
+
+	private static boolean isEmptyEntry(final CacheEntry entry) {
+		return entry == null || (entry.lastSeen.isEmpty() && entry.kills.isEmpty() && entry.combatStyles.isEmpty());
 	}
 
 	private static String rowKey(final String serverId, final String name) {
