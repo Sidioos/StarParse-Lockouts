@@ -67,6 +67,23 @@ public class LockoutPresenter implements Initializable {
 	private static final String SORT_DESC_ARROW = "\u25BC";
 	private static final double CHAR_WIDTH = 200;
 	private static final double OP_WIDTH = 140;
+	private static final Map<String, String> STYLE_MIRRORS = Map.ofEntries(
+			Map.entry("assassin", "Shadow"),
+			Map.entry("shadow", "Assassin"),
+			Map.entry("sorcerer", "Sage"),
+			Map.entry("sage", "Sorcerer"),
+			Map.entry("juggernaut", "Guardian"),
+			Map.entry("guardian", "Juggernaut"),
+			Map.entry("marauder", "Sentinel"),
+			Map.entry("sentinel", "Marauder"),
+			Map.entry("powertech", "Vanguard"),
+			Map.entry("vanguard", "Powertech"),
+			Map.entry("mercenary", "Commando"),
+			Map.entry("commando", "Mercenary"),
+			Map.entry("operative", "Scoundrel"),
+			Map.entry("scoundrel", "Operative"),
+			Map.entry("sniper", "Gunslinger"),
+			Map.entry("gunslinger", "Sniper"));
 	private static final DateTimeFormatter LAST_SEEN_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
 	private static final DateTimeFormatter RESET_LOCAL_FMT = DateTimeFormatter.ofPattern("EEE h:mm a z", Locale.ENGLISH);
@@ -670,11 +687,43 @@ public class LockoutPresenter implements Initializable {
 		return cc;
 	}
 
+	private static String baseStyleName(final String style) {
+		if (style == null) {
+			return "";
+		}
+		final String trimmed = style.trim();
+		final String lower = trimmed.toLowerCase(Locale.ENGLISH);
+		if (lower.startsWith("expert ")) {
+			return trimmed.substring(7);
+		}
+		if (lower.startsWith("classic ")) {
+			return trimmed.substring(8);
+		}
+		return trimmed;
+	}
+
 	private boolean matchesQuery(final CharacterRow row, final List<Operation> ops, final List<String> tiers, final String query) {
 		if (row.name.toLowerCase(Locale.ENGLISH).contains(query)
 				|| (row.serverName != null && row.serverName.toLowerCase(Locale.ENGLISH).contains(query))
 				|| (row.serverId != null && row.serverId.toLowerCase(Locale.ENGLISH).contains(query))) {
 			return true;
+		}
+		if (row.combatStyles != null) {
+			final boolean allowMirrors = row.serverId == null || !"he1".equalsIgnoreCase(row.serverId);
+			for (final String style : row.combatStyles) {
+				if (style == null) {
+					continue;
+				}
+				if (style.toLowerCase(Locale.ENGLISH).contains(query)) {
+					return true;
+				}
+				if (allowMirrors) {
+					final String mirror = STYLE_MIRRORS.get(baseStyleName(style).toLowerCase(Locale.ENGLISH));
+					if (mirror != null && mirror.toLowerCase(Locale.ENGLISH).contains(query)) {
+						return true;
+					}
+				}
+			}
 		}
 		for (final Lockout l : row.lockouts) {
 			if (!tiers.contains(l.tier)) {

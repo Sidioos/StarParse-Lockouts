@@ -30,7 +30,9 @@ your combat logs, in the style of BARAS's character lockouts view.
   operation header to sort by that operation's lockout progress (full first, click again for
   empty first).
 - **Show all** displays every character found in the logs, not just those with an active
-  lockout. **Search** filters by character or operation.
+  lockout. **Search** filters by character, server, operation, or combat style. Searching a
+  combat style also matches its opposite-faction mirror (for example Assassin <-> Shadow),
+  except on server `he1` where only the exact combat styles are matched.
 - **Reset rules** match BARAS:
   - Story Mode: daily at 12:00 UTC.
   - Veteran/Master: weekly on Tuesday at 12:00 UTC.
