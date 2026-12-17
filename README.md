@@ -23,6 +23,9 @@ your combat logs, in the style of BARAS's character lockouts view.
   servers get separate rows.
 - **Difficulty toggles**: `SM` (Story), `VM` (Veteran), `NiM` (Master). Clicking one isolates that
   difficulty (filtering out the other two); click the isolated toggle again to show all three.
+- **Server filter**: the **All Servers** menu next to **Show all** lists only servers detected
+  with characters in the log cache. Like the SM/VM/NiM toggles, selecting a server isolates it
+  (filtering out the others); selecting the isolated server again restores all servers.
 - **Sorting**: click **CHARACTER** to sort alphabetically (click again to reverse); click any
   operation header to sort by that operation's lockout progress (full first, click again for
   empty first).

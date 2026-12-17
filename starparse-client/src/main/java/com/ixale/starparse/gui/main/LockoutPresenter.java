@@ -19,7 +19,9 @@ import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -43,7 +45,9 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.TimeZone;
@@ -76,6 +80,8 @@ public class LockoutPresenter implements Initializable {
 	@FXML
 	private CheckBox showAllCheck;
 	@FXML
+	private MenuButton serverFilterButton;
+	@FXML
 	private TextField searchField;
 	@FXML
 	private Button refreshButton;
@@ -94,6 +100,18 @@ public class LockoutPresenter implements Initializable {
 	private Timeline clock;
 	private Long sortOperationAreaId = null;
 	private boolean sortAscending = true;
+	private String selectedServerId = null;
+	private final List<ServerOption> serverOptions = new ArrayList<>();
+
+	private static final class ServerOption {
+		final String id;
+		final String name;
+
+		ServerOption(final String id, final String name) {
+			this.id = id;
+			this.name = name;
+		}
+	}
 
 	@Override
 	public void initialize(final URL url, final ResourceBundle resourceBundle) {
@@ -101,6 +119,7 @@ public class LockoutPresenter implements Initializable {
 		veteranToggle.setOnAction(e -> handleTierToggle(veteranToggle));
 		masterToggle.setOnAction(e -> handleTierToggle(masterToggle));
 		showAllCheck.setOnAction(e -> rebuildMatrix());
+		serverFilterButton.setDisable(true);
 		searchField.textProperty().addListener((obs, o, n) -> rebuildMatrix());
 		refreshButton.setOnAction(e -> refresh());
 
@@ -172,6 +191,80 @@ public class LockoutPresenter implements Initializable {
 		return out;
 	}
 
+	private void refreshServerMenu() {
+		serverOptions.clear();
+		if (snapshot != null) {
+			final Map<String, String> byId = new LinkedHashMap<>();
+			for (final CharacterRow row : snapshot.rows) {
+				if (row.serverId != null && !row.serverId.isEmpty()) {
+					final String name = row.serverName == null || row.serverName.isEmpty() ? row.serverId : row.serverName;
+					byId.putIfAbsent(row.serverId, name);
+				}
+			}
+			for (final Map.Entry<String, String> e : byId.entrySet()) {
+				serverOptions.add(new ServerOption(e.getKey(), e.getValue()));
+			}
+			serverOptions.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+		}
+		if (selectedServerId != null) {
+			boolean stillPresent = false;
+			for (final ServerOption opt : serverOptions) {
+				if (opt.id.equals(selectedServerId)) {
+					stillPresent = true;
+					break;
+				}
+			}
+			if (!stillPresent) {
+				selectedServerId = null;
+			}
+		}
+		serverFilterButton.getItems().clear();
+		for (final ServerOption opt : serverOptions) {
+			final CheckMenuItem item = new CheckMenuItem(opt.name);
+			item.setSelected(selectedServerId == null || selectedServerId.equals(opt.id));
+			item.setOnAction(e -> handleServerFilterItem(item, opt.id));
+			serverFilterButton.getItems().add(item);
+		}
+		serverFilterButton.setDisable(serverOptions.isEmpty());
+		updateServerFilterButtonText();
+	}
+
+	private void handleServerFilterItem(final CheckMenuItem item, final String serverId) {
+		if (item.isSelected()) {
+			selectedServerId = serverId;
+		} else if (selectedServerId == null) {
+			// All servers were selected; clicking one filters to that server instead.
+			selectedServerId = serverId;
+		} else if (selectedServerId.equals(serverId)) {
+			// Clicked the isolated server again; show all servers.
+			selectedServerId = null;
+		} else {
+			selectedServerId = serverId;
+		}
+		for (int i = 0; i < serverOptions.size() && i < serverFilterButton.getItems().size(); i++) {
+			if (serverFilterButton.getItems().get(i) instanceof CheckMenuItem) {
+				((CheckMenuItem) serverFilterButton.getItems().get(i))
+						.setSelected(selectedServerId == null || selectedServerId.equals(serverOptions.get(i).id));
+			}
+		}
+		updateServerFilterButtonText();
+		rebuildMatrix();
+	}
+
+	private void updateServerFilterButtonText() {
+		if (selectedServerId == null) {
+			serverFilterButton.setText("All Servers");
+			return;
+		}
+		for (final ServerOption opt : serverOptions) {
+			if (opt.id.equals(selectedServerId)) {
+				serverFilterButton.setText(opt.name);
+				return;
+			}
+		}
+		serverFilterButton.setText("All Servers");
+	}
+
 	private void refresh() {
 		if (scanning) {
 			return;
@@ -200,6 +293,7 @@ public class LockoutPresenter implements Initializable {
 					scannedOnce = true;
 					scanning = false;
 					refreshButton.setDisable(false);
+					refreshServerMenu();
 					final ZonedDateTime at = Instant.ofEpochMilli(result.scannedAtUtcMs).atZone(configuredZone());
 					statusLabel.setText(result.logFiles + " logs");
 					Tooltip.install(statusLabel, new Tooltip("Scanned " + result.logFiles + " combat logs from " + result.logDirectory + " at " + CLOCK_FMT.format(at)));
@@ -277,6 +371,9 @@ public class LockoutPresenter implements Initializable {
 
 		final List<CharacterRow> rows = new ArrayList<>();
 		for (final CharacterRow row : snapshot.rows) {
+			if (selectedServerId != null && !selectedServerId.equals(row.serverId)) {
+				continue;
+			}
 			final boolean hasSelectedLockout = row.lockouts.stream().anyMatch(l -> tiers.contains(l.tier));
 			if (!showAll && !hasSelectedLockout) {
 				continue;

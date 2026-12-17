@@ -953,6 +953,11 @@ Text {
     -fx-text-fill: -fx-mid-text-color;
 }
 
+.lockout-server-filter {
+    -fx-font-size: .85em;
+    -fx-padding: .12em .45em .12em .45em;
+}
+
 .lockout-tier-toggle {
     -fx-min-width: 42px;
     -fx-padding: .15em .65em .2em .65em;

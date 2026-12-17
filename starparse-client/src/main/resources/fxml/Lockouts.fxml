@@ -14,6 +14,7 @@
         <ToggleButton fx:id="veteranToggle" focusTraversable="false" mnemonicParsing="false" selected="true" styleClass="lockout-tier-toggle, tier-veteran" text="VM" />
         <ToggleButton fx:id="masterToggle" focusTraversable="false" mnemonicParsing="false" selected="true" styleClass="lockout-tier-toggle, tier-master" text="NiM" />
         <CheckBox fx:id="showAllCheck" focusTraversable="false" mnemonicParsing="false" text="Show all" />
+        <MenuButton fx:id="serverFilterButton" focusTraversable="false" mnemonicParsing="false" styleClass="lockout-server-filter" text="All Servers" />
         <TextField fx:id="searchField" prefWidth="135.0" promptText="Search..." />
         <Region HBox.hgrow="ALWAYS" />
         <Label fx:id="statusLabel" minWidth="-Infinity" styleClass="lockout-status" text="Not scanned yet" />
