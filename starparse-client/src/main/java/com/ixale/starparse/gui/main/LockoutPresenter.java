@@ -237,19 +237,14 @@ public class LockoutPresenter implements Initializable {
 		final long weekly = LockoutService.nextReset(now, true, LockoutService.RESET_HOUR_UTC);
 		final long daily = LockoutService.nextReset(now, false, LockoutService.RESET_HOUR_UTC);
 		final ZoneId zone = configuredZone();
-		final String utcTime = formatUtcHour() + " UTC";
 		final ZonedDateTime weeklyLocal = Instant.ofEpochMilli(weekly).atZone(zone);
 		final ZonedDateTime dailyLocal = Instant.ofEpochMilli(daily).atZone(zone);
-		resetLabel.setText("Weekly reset (VM/NiM): Tue " + utcTime + " = " + RESET_LOCAL_FMT.format(weeklyLocal)
+		resetLabel.setText("Weekly reset (VM/NiM): " + RESET_LOCAL_FMT.format(weeklyLocal)
 				+ " [" + zone.getId() + "] - in " + LockoutService.formatRemaining(weekly, now)
-				+ "\nDaily reset (Story): " + utcTime + " = " + RESET_LOCAL_FMT.format(dailyLocal)
-				+ " - in " + LockoutService.formatRemaining(daily, now));
-		Tooltip.install(resetLabel, new Tooltip("Reset times are shown in UTC and in " + zone.getId()
+				+ "\nDaily reset (Story): " + RESET_LOCAL_FMT.format(dailyLocal)
+				+ " [" + zone.getId() + "] - in " + LockoutService.formatRemaining(daily, now));
+		Tooltip.install(resetLabel, new Tooltip("Reset times are shown in " + zone.getId()
 				+ ", the timezone selected in Settings -> Timezone."));
-	}
-
-	private static String formatUtcHour() {
-		return String.format("%02d:00", LockoutService.RESET_HOUR_UTC);
 	}
 
 	private void showPlaceholder(final String message) {

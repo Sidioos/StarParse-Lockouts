@@ -25,7 +25,7 @@ your combat logs, in the style of BARAS's character lockouts view.
 - **Reset rules** match BARAS:
   - Story Mode: daily at 12:00 UTC.
   - Veteran/Master: weekly on Tuesday at 12:00 UTC.
-  - The Lockouts tab displays each reset time in **UTC** and in the timezone selected in StarParse's **Settings -> Timezone**, and tooltips show both as well.
+  - The reset bar at the bottom of the Lockouts tab displays each reset time in the timezone selected in StarParse's **Settings -> Timezone**; lockout bar tooltips also show UTC alongside that timezone.
 - Hovering a bar shows the locked bosses and the remaining reset time.
 - Operations included: Eternity Vault, Karagga's Palace, Explosive Conflict, Terror From Beyond,
   Scum and Villainy, The Dread Fortress, The Dread Palace, The Ravagers, Temple of Sacrifice,
