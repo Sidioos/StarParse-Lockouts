@@ -46,7 +46,7 @@ public final class LockoutService {
 	public static final DayOfWeek WEEKLY_RESET_DAY = DayOfWeek.TUESDAY;
 
 	private static final String CACHE_HEADER = "STARPARSE_LOCKOUTS_CACHE";
-	private static final int CACHE_VERSION = 8;
+	private static final int CACHE_VERSION = 10;
 	private static final String PTS_SERVER_ID = "he605";
 	private static final long PTS_RETENTION_MS = 7L * 24 * 60 * 60 * 1000;
 
@@ -311,6 +311,29 @@ public final class LockoutService {
 		return (serverId == null ? "" : serverId) + "\u0001" + (name == null ? "" : name);
 	}
 
+	private static final Map<String, Set<String>> HE1_FALLBACK_STYLES = Map.ofEntries(
+			Map.entry("Sith Warrior", Set.of("Marauder", "Juggernaut")),
+			Map.entry("Jedi Knight", Set.of("Sentinel", "Guardian")),
+			Map.entry("Sith Inquisitor", Set.of("Assassin", "Sorcerer")),
+			Map.entry("Jedi Consular", Set.of("Shadow", "Sage")),
+			Map.entry("Bounty Hunter", Set.of("Mercenary", "Powertech")),
+			Map.entry("Trooper", Set.of("Commando", "Vanguard")),
+			Map.entry("Imperial Agent", Set.of("Operative", "Sniper")),
+			Map.entry("Smuggler", Set.of("Scoundrel", "Gunslinger")));
+
+	private static boolean isSupersededHe1Fallback(final String style, final List<String> styles) {
+		final Set<String> group = HE1_FALLBACK_STYLES.get(style);
+		if (group == null) {
+			return false;
+		}
+		for (final String s : styles) {
+			if (!s.equals(style) && group.contains(s)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private Snapshot buildSnapshot(final File logDirectory, final int logFiles, final long nowUtcMs) {
 		final Map<String, List<Kill>> killsByCharacter = new HashMap<>();
 		final Map<String, Long> lastSeen = new HashMap<>();
@@ -401,6 +424,9 @@ public final class LockoutService {
 			}
 			lockouts.sort(Comparator.comparingInt(l -> l.operation.areaId == 0 ? 0 : catalog.getOperations().indexOf(l.operation)));
 			final List<String> styles = new ArrayList<>(stylesByCharacter.getOrDefault(characterKey, Collections.emptySet()));
+			if ("he1".equalsIgnoreCase(serverId)) {
+				styles.removeIf(style -> isSupersededHe1Fallback(style, styles));
+			}
 			rows.add(new CharacterRow(character, serverId, serverDisplayName(serverId), lastSeen.getOrDefault(characterKey, 0L), styles, lockouts));
 		}
 		rows.sort((a, b) -> {

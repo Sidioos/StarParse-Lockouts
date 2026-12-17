@@ -43,6 +43,73 @@ public final class LockoutLogParser {
 
 	private static final String ENTER_COMBAT = "EnterCombat {836045448945489}";
 	private static final String EXIT_COMBAT = "ExitCombat {836045448945490}";
+	private static final Map<String, String> HE1_RECHARGE_GROUPS = Map.ofEntries(
+			Map.entry("Channel Hatred", "SW"),
+			Map.entry("Introspection", "JK"),
+			Map.entry("Seethe", "SI"),
+			Map.entry("Meditation", "JC"),
+			Map.entry("Recuperate", "AGENT"),
+			Map.entry("Recharge and Reload", "TROOPER"));
+
+	private static final Map<String, List<String>> HE1_GROUP_STYLES = Map.ofEntries(
+			Map.entry("SW", List.of("Marauder", "Juggernaut")),
+			Map.entry("JK", List.of("Sentinel", "Guardian")),
+			Map.entry("SI", List.of("Assassin", "Sorcerer")),
+			Map.entry("JC", List.of("Shadow", "Sage")),
+			Map.entry("BH", List.of("Mercenary", "Powertech")),
+			Map.entry("TR", List.of("Commando", "Vanguard")),
+			Map.entry("IA", List.of("Operative", "Sniper")),
+			Map.entry("SM", List.of("Scoundrel", "Gunslinger")),
+			Map.entry("AGENT", List.of("Operative", "Sniper", "Scoundrel", "Gunslinger")),
+			Map.entry("TROOPER", List.of("Mercenary", "Powertech", "Commando", "Vanguard")));
+
+	private static final Map<String, String> HE1_BUFF_GROUPS = Map.ofEntries(
+			Map.entry("Unnatural Might", "SW"),
+			Map.entry("Force Might", "JK"),
+			Map.entry("Mark of Power", "SI"),
+			Map.entry("Force Valor", "JC"),
+			Map.entry("Hunter's Boon", "BH"),
+			Map.entry("Fortification", "TR"),
+			Map.entry("Coordination", "IA"),
+			Map.entry("Lucky Shots", "SM"));
+
+	private static final Map<String, String> HE1_GROUP_FALLBACK = Map.ofEntries(
+			Map.entry("SW", "Sith Warrior"),
+			Map.entry("JK", "Jedi Knight"),
+			Map.entry("SI", "Sith Inquisitor"),
+			Map.entry("JC", "Jedi Consular"),
+			Map.entry("BH", "Bounty Hunter"),
+			Map.entry("TR", "Trooper"),
+			Map.entry("IA", "Imperial Agent"),
+			Map.entry("SM", "Smuggler"));
+
+	private static final Map<String, List<String>> HE1_STYLE_SIGNATURES = Map.ofEntries(
+			Map.entry("Marauder", List.of("Berserk", "Predation", "Bloodthirst", "Force Camouflage", "Shii-Cho Form", "Annihilate", "Furious Strike", "Raging Burst")),
+			Map.entry("Juggernaut", List.of("Enrage", "Endure Pain", "Intercede", "Saber Reflect", "Threatening Scream", "Soresu Form", "Shien Form", "Crushing Blow", "Backhand")),
+			Map.entry("Sentinel", List.of("Zen", "Transcendence", "Inspiration", "Guarded by the Force", "Valorous Call", "Rebuke", "Force Melt", "Merciless Slash")),
+			Map.entry("Guardian", List.of("Combat Focus", "Enure", "Challenging Call", "Guardian Leap", "Focused Defense", "Warding Call", "Guardian Slash", "Warding Strike")),
+			Map.entry("Assassin", List.of("Lightning Charge", "Dark Charge", "Surging Charge", "Force Shroud", "Maul", "Assassinate")),
+			Map.entry("Sorcerer", List.of("Polarity Shift", "Static Barrier", "Force Storm", "Innervate", "Dark Infusion", "Revivification", "Force Leech", "Demolish", "Volt Rush", "Unlimited Power", "Unnatural Preservation")),
+			Map.entry("Shadow", List.of("Shadow Strike", "Force Breach", "Clairvoyant Strike", "Spinning Strike")),
+			Map.entry("Sage", List.of("Force Armor", "Telekinetic Wave", "Disturbance", "Mind Crush", "Weaken Mind", "Benevolence", "Forcequake", "Deliverance", "Healing Trance", "Salvation", "Force Empowerment", "Telekinetic Blitz", "Force Mend")),
+			Map.entry("Operative", List.of("Tactical Advantage", "Backstab", "Shiv", "Corrosive Dart", "Corrosive Grenade", "Cull", "Surgical Probe", "Kolto Injection", "Toxic Blast")),
+			Map.entry("Sniper", List.of("Ambush", "Series of Shots", "Followthrough", "Target Acquired", "Entrench", "Covered Escape", "Hololocate", "Laze Target", "Penetrating Blasts", "Weakening Blast")),
+			Map.entry("Scoundrel", List.of("Upper Hand", "Back Blast", "Blaster Whip", "Sucker Punch", "Emergency Medpac", "Underworld Medicine", "Kolto Cloud", "Sanguinary Shot", "Dirty Blast")),
+			Map.entry("Gunslinger", List.of("Charged Burst", "Speed Shot", "XS Freighter Flyby", "Illegal Mods", "Hunker Down", "Quickdraw")),
+			Map.entry("Mercenary", List.of("Power Shot", "Unload", "Tracer Missile", "Missile Blast", "Heatseeker Missile", "Rapid Scan", "Healing Scan")),
+			Map.entry("Powertech", List.of("Rocket Punch", "Flame Burst", "Firestorm", "Jet Charge", "Heat Blast", "Oil Slick", "Shoulder Cannon", "Explosive Fuel")),
+			Map.entry("Commando", List.of("Grav Round", "Full Auto", "Demolition Round", "Mortar Volley", "Medical Probe", "Advanced Medical Probe")),
+			Map.entry("Vanguard", List.of("Stockstrike", "Ion Pulse", "Pulse Cannon", "Storm", "Riot Gas")));
+
+	private static final Set<String> HE1_TRACKED_ABILITIES = new HashSet<>();
+	static {
+		HE1_TRACKED_ABILITIES.addAll(HE1_RECHARGE_GROUPS.keySet());
+		HE1_TRACKED_ABILITIES.addAll(HE1_BUFF_GROUPS.keySet());
+		for (final List<String> list : HE1_STYLE_SIGNATURES.values()) {
+			HE1_TRACKED_ABILITIES.addAll(list);
+		}
+	}
+
 	private static final String DEATH = "Death {836045448945493}";
 	private static final String REVIVED = "Revived {836045448945494}";
 	private static final String ABILITY_ACTIVATE = "AbilityActivate {836045448945479}";
@@ -219,6 +286,7 @@ public final class LockoutLogParser {
 		final Map<String, Long> lastSeen = new LinkedHashMap<>();
 		final List<Kill> kills = new ArrayList<>();
 		final Map<String, Set<String>> styleSets = new LinkedHashMap<>();
+		final Map<String, Set<String>> he1Abilities = new LinkedHashMap<>();
 
 		boolean inCombat = false;
 		long currentAreaId = 0;
@@ -251,6 +319,17 @@ public final class LockoutLogParser {
 					final Matcher sm = SERVER_ID.matcher(line);
 					if (sm.find()) {
 						serverId = sm.group(1).toLowerCase();
+					}
+				}
+				if ("he1".equals(serverId) && character != null && line.contains("] [=] [")
+						&& isSelfPlayerSource(line, character)) {
+					final String rawAbility = getBracket(line, 3);
+					if (rawAbility != null) {
+						final int brace = rawAbility.indexOf('{');
+						final String ability = (brace >= 0 ? rawAbility.substring(0, brace) : rawAbility).trim();
+						if (HE1_TRACKED_ABILITIES.contains(ability)) {
+							he1Abilities.computeIfAbsent(character, k -> new HashSet<>()).add(ability);
+						}
 					}
 				}
 				final boolean isEnterExit = line.contains(ENTER_COMBAT) || line.contains(EXIT_COMBAT);
@@ -480,10 +559,94 @@ public final class LockoutLogParser {
 		for (final Map.Entry<String, Set<String>> entry : styleSets.entrySet()) {
 			styles.put(entry.getKey(), new ArrayList<>(entry.getValue()));
 		}
+		if ("he1".equals(serverId)) {
+			for (final Map.Entry<String, Set<String>> entry : he1Abilities.entrySet()) {
+				final String inferred = inferHe1Style(entry.getValue());
+				if (inferred != null) {
+					final List<String> list = styles.computeIfAbsent(entry.getKey(), k -> new ArrayList<>());
+					if (!list.contains(inferred)) {
+						list.add(inferred);
+					}
+				}
+			}
+		}
 		return new ParseResult(lastSeen, kills, styles, serverId);
 	}
 
 	/** Extracts the Combat Style from a DisciplineChanged line: "Style {id}/Discipline {id}". */
+	private static boolean isSelfPlayerSource(final String line, final String character) {
+		if (character == null) {
+			return false;
+		}
+		final String source = getBracket(line, 1);
+		if (source == null || !source.startsWith("@" + character + "#")) {
+			return false;
+		}
+		final int hash = source.indexOf('#');
+		int i = hash + 1;
+		while (i < source.length() && Character.isDigit(source.charAt(i))) {
+			i++;
+		}
+		return i < source.length() && source.charAt(i) == '|';
+	}
+
+	private static String inferHe1Style(final Set<String> abilities) {
+		if (abilities == null || abilities.isEmpty()) {
+			return null;
+		}
+		final Set<String> candidates = new HashSet<>();
+		String group = null;
+		for (final Map.Entry<String, String> e : HE1_RECHARGE_GROUPS.entrySet()) {
+			if (abilities.contains(e.getKey())) {
+				group = e.getValue();
+				final List<String> groupStyles = HE1_GROUP_STYLES.get(group);
+				if (groupStyles != null) {
+					candidates.addAll(groupStyles);
+				}
+			}
+		}
+		if (candidates.isEmpty()) {
+			for (final Map.Entry<String, String> e : HE1_BUFF_GROUPS.entrySet()) {
+				if (abilities.contains(e.getKey())) {
+					group = e.getValue();
+					final List<String> groupStyles = HE1_GROUP_STYLES.get(group);
+					if (groupStyles != null) {
+						candidates.addAll(groupStyles);
+					}
+				}
+			}
+		}
+		if (candidates.isEmpty()) {
+			return null;
+		}
+		String best = null;
+		int bestScore = 0;
+		boolean tied = false;
+		for (final String style : candidates) {
+			final List<String> signatures = HE1_STYLE_SIGNATURES.get(style);
+			if (signatures == null) {
+				continue;
+			}
+			int score = 0;
+			for (final String sig : signatures) {
+				if (abilities.contains(sig)) {
+					score++;
+				}
+			}
+			if (score > bestScore) {
+				best = style;
+				bestScore = score;
+				tied = false;
+			} else if (score == bestScore && score > 0) {
+				tied = true;
+			}
+		}
+		if (bestScore > 0 && !tied) {
+			return best;
+		}
+		return group != null ? HE1_GROUP_FALLBACK.get(group) : null;
+	}
+
 	private static String parseCombatStyle(final String line) {
 		final int marker = line.indexOf("DisciplineChanged {");
 		if (marker < 0) {

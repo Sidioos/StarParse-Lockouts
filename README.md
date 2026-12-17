@@ -32,7 +32,11 @@ your combat logs, in the style of BARAS's character lockouts view.
 - **Show all** displays every character found in the logs, not just those with an active
   lockout. **Search** filters by character, server, operation, or combat style. Searching a
   combat style also matches its opposite-faction mirror (for example Assassin <-> Shadow),
-  except on server `he1` where only the exact combat styles are matched.
+  except on server `he1` where only the exact combat styles are matched. Since `he1`
+  logs omit `DisciplineChanged`, styles on that server are inferred from the character's
+  class recharge ability (Channel Hatred, Meditation, Recuperate, Seethe, Recharge and
+  Reload) together with style-specific abilities; if only a class buff is present, the
+  base class is shown instead.
 - **Reset rules** match BARAS:
   - Story Mode: daily at 12:00 UTC.
   - Veteran/Master: weekly on Tuesday at 12:00 UTC.
