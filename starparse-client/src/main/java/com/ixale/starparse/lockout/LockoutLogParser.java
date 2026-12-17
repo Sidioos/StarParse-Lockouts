@@ -18,6 +18,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -70,10 +71,12 @@ public final class LockoutLogParser {
 	public static final class ParseResult {
 		public final Map<String, Long> lastSeen;
 		public final List<Kill> kills;
+		public final Map<String, List<String>> combatStyles;
 
-		ParseResult(final Map<String, Long> lastSeen, final List<Kill> kills) {
+		ParseResult(final Map<String, Long> lastSeen, final List<Kill> kills, final Map<String, List<String>> combatStyles) {
 			this.lastSeen = lastSeen;
 			this.kills = kills;
+			this.combatStyles = combatStyles;
 		}
 	}
 
@@ -211,6 +214,7 @@ public final class LockoutLogParser {
 		this.activeCharacter = null;
 		final Map<String, Long> lastSeen = new LinkedHashMap<>();
 		final List<Kill> kills = new ArrayList<>();
+		final Map<String, Set<String>> styleSets = new LinkedHashMap<>();
 
 		boolean inCombat = false;
 		long currentAreaId = 0;
@@ -248,7 +252,8 @@ public final class LockoutLogParser {
 						&& currentRuntime.containsToken(currentRuntime.npcTokens, line);
 				final boolean isHp = currentRuntime != null && currentRuntime.hasHpBelow()
 						&& currentRuntime.containsToken(currentRuntime.hpTokens, line);
-				if (!(isArea || isEnterExit || isRevive || isDeath || isTargetSet || isAbility || isRemove || isNpc || isHp)) {
+				final boolean isDiscipline = line.contains("DisciplineChanged");
+				if (!(isArea || isEnterExit || isRevive || isDeath || isTargetSet || isAbility || isRemove || isNpc || isHp || isDiscipline)) {
 					continue;
 				}
 
@@ -316,6 +321,16 @@ public final class LockoutLogParser {
 				}
 
 				final boolean sourceIsSelf = character != null && isSourceLogger(line, character);
+
+				if (isDiscipline) {
+					if (sourceIsSelf) {
+						final String style = parseCombatStyle(line);
+						if (style != null && !style.isEmpty()) {
+							styleSets.computeIfAbsent(character, key -> new LinkedHashSet<>()).add(style);
+						}
+					}
+					continue;
+				}
 
 				if (isEnterExit && sourceIsSelf) {
 					if (line.contains(ENTER_COMBAT)) {
@@ -447,7 +462,32 @@ public final class LockoutLogParser {
 		} catch (Exception e) {
 			// unreadable or partially written log: keep whatever was parsed so far
 		}
-		return new ParseResult(lastSeen, kills);
+		final Map<String, List<String>> styles = new LinkedHashMap<>();
+		for (final Map.Entry<String, Set<String>> entry : styleSets.entrySet()) {
+			styles.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+		}
+		return new ParseResult(lastSeen, kills, styles);
+	}
+
+	/** Extracts the Combat Style from a DisciplineChanged line: "Style {id}/Discipline {id}". */
+	private static String parseCombatStyle(final String line) {
+		final int marker = line.indexOf("DisciplineChanged {");
+		if (marker < 0) {
+			return null;
+		}
+		final int colon = line.indexOf(": ", marker);
+		if (colon < 0) {
+			return null;
+		}
+		int start = colon + 2;
+		while (start < line.length() && line.charAt(start) == ' ') {
+			start++;
+		}
+		final int brace = line.indexOf(" {", start);
+		if (brace < 0) {
+			return null;
+		}
+		return line.substring(start, brace).trim();
 	}
 
 

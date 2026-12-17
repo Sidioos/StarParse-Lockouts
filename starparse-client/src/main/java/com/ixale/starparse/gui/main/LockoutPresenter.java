@@ -406,13 +406,28 @@ public class LockoutPresenter implements Initializable {
 			charCell.setMinWidth(charWidth);
 			charCell.setPrefWidth(charWidth);
 			charCell.setMaxWidth(charWidth);
+			charCell.setMaxHeight(Double.MAX_VALUE);
 			final Label name = new Label(row.name);
 			name.getStyleClass().add("lockout-char-name");
+			charCell.getChildren().add(name);
+			if (row.combatStyles != null && !row.combatStyles.isEmpty()) {
+				final List<String> shownStyles = row.combatStyles.size() > 2 ? row.combatStyles.subList(0, 2) : row.combatStyles;
+				final Label styles = new Label(String.join(" / ", shownStyles));
+				styles.getStyleClass().add("lockout-char-style");
+				if (row.combatStyles.size() == 1) {
+					Tooltip.install(styles, new Tooltip("Combat style seen in combat logs (second combat style not seen yet)"));
+				} else if (row.combatStyles.size() > 2) {
+					Tooltip.install(styles, new Tooltip("Combat styles seen in combat logs: " + String.join(", ", row.combatStyles)));
+				} else {
+					Tooltip.install(styles, new Tooltip("Combat styles seen in combat logs"));
+				}
+				charCell.getChildren().add(styles);
+			}
 			final Label seen = new Label(row.lastSeenUtcMs > 0
 					? "Last seen " + LAST_SEEN_FMT.format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(row.lastSeenUtcMs), configuredZone()))
 					: "Never logged");
 			seen.getStyleClass().add("lockout-last-seen");
-			charCell.getChildren().addAll(name, seen);
+			charCell.getChildren().add(seen);
 			final int totalLockouts = (int) row.lockouts.stream().filter(l -> tiers.contains(l.tier)).count();
 			if (totalLockouts > 0) {
 				Tooltip.install(charCell, new Tooltip(row.name + " - " + totalLockouts + " active lockout" + (totalLockouts == 1 ? "" : "s")));
@@ -426,6 +441,7 @@ public class LockoutPresenter implements Initializable {
 				cell.setMinWidth(opWidth);
 				cell.setPrefWidth(opWidth);
 				cell.setMaxWidth(opWidth);
+				cell.setMaxHeight(Double.MAX_VALUE);
 				cell.setAlignment(Pos.CENTER_LEFT);
 				boolean any = false;
 				for (final String tier : tiers) {

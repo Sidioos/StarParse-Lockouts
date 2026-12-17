@@ -27,6 +27,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,7 +45,7 @@ public final class LockoutService {
 	public static final DayOfWeek WEEKLY_RESET_DAY = DayOfWeek.TUESDAY;
 
 	private static final String CACHE_HEADER = "STARPARSE_LOCKOUTS_CACHE";
-	private static final int CACHE_VERSION = 5;
+	private static final int CACHE_VERSION = 6;
 
 	public interface ProgressListener {
 		void onProgress(int scanned, int total, String fileName);
@@ -75,11 +76,13 @@ public final class LockoutService {
 	public static final class CharacterRow {
 		public final String name;
 		public final long lastSeenUtcMs;
+		public final List<String> combatStyles;
 		public final List<Lockout> lockouts;
 
-		CharacterRow(final String name, final long lastSeenUtcMs, final List<Lockout> lockouts) {
+		CharacterRow(final String name, final long lastSeenUtcMs, final List<String> combatStyles, final List<Lockout> lockouts) {
 			this.name = name;
 			this.lastSeenUtcMs = lastSeenUtcMs;
+			this.combatStyles = combatStyles;
 			this.lockouts = lockouts;
 		}
 
@@ -115,13 +118,16 @@ public final class LockoutService {
 		final long modified;
 		final Map<String, Long> lastSeen;
 		final List<Kill> kills;
+		final Map<String, List<String>> combatStyles;
 
-		CacheEntry(final String path, final long length, final long modified, final Map<String, Long> lastSeen, final List<Kill> kills) {
+		CacheEntry(final String path, final long length, final long modified, final Map<String, Long> lastSeen,
+				final List<Kill> kills, final Map<String, List<String>> combatStyles) {
 			this.path = path;
 			this.length = length;
 			this.modified = modified;
 			this.lastSeen = lastSeen;
 			this.kills = kills;
+			this.combatStyles = combatStyles;
 		}
 	}
 
@@ -211,7 +217,7 @@ public final class LockoutService {
 							charSeen.merge(k.character, mod, Math::max);
 						}
 					}
-					entry = new CacheEntry(path, len, mod, charSeen, res.kills);
+					entry = new CacheEntry(path, len, mod, charSeen, res.kills, res.combatStyles);
 				} else {
 					entry = null;
 				}
@@ -234,11 +240,18 @@ public final class LockoutService {
 	private Snapshot buildSnapshot(final File logDirectory, final int logFiles, final long nowUtcMs) {
 		final Map<String, List<Kill>> killsByCharacter = new HashMap<>();
 		final Map<String, Long> lastSeen = new HashMap<>();
+		final Map<String, Set<String>> stylesByCharacter = new HashMap<>();
 		for (final CacheEntry e : cache.values()) {
 			for (final Map.Entry<String, Long> le : e.lastSeen.entrySet()) {
 				final Long prev = lastSeen.get(le.getKey());
 				if (prev == null || le.getValue() > prev) {
 					lastSeen.put(le.getKey(), le.getValue());
+				}
+			}
+			for (final Map.Entry<String, List<String>> se : e.combatStyles.entrySet()) {
+				final Set<String> set = stylesByCharacter.computeIfAbsent(se.getKey(), key -> new LinkedHashSet<>());
+				if (se.getValue() != null) {
+					set.addAll(se.getValue());
 				}
 			}
 			for (final Kill k : e.kills) {
@@ -302,7 +315,8 @@ public final class LockoutService {
 				}
 			}
 			lockouts.sort(Comparator.comparingInt(l -> l.operation.areaId == 0 ? 0 : catalog.getOperations().indexOf(l.operation)));
-			rows.add(new CharacterRow(character, lastSeen.getOrDefault(character, 0L), lockouts));
+			final List<String> styles = new ArrayList<>(stylesByCharacter.getOrDefault(character, Collections.emptySet()));
+			rows.add(new CharacterRow(character, lastSeen.getOrDefault(character, 0L), styles, lockouts));
 		}
 		rows.sort(Comparator.comparing(r -> r.name.toLowerCase()));
 		return new Snapshot(rows, catalog.getOperations(), nowUtcMs, logFiles, logDirectory != null ? logDirectory.getAbsolutePath() : "");
@@ -381,16 +395,18 @@ public final class LockoutService {
 					final long length = Long.parseLong(p[2]);
 					final long modified = Long.parseLong(p[3]);
 					final int n = Integer.parseInt(p[4]);
-					if (p.length < 5 + n * 3) {
+					if (p.length < 5 + n * 4) {
 						continue;
 					}
 					final Map<String, Long> seen = new LinkedHashMap<>();
 					final List<Kill> kills = new ArrayList<>();
+					final Map<String, List<String>> styles = new LinkedHashMap<>();
 					for (int i = 0; i < n; i++) {
-						final String character = decode(p[5 + i * 3]);
-						final long lastSeen = Long.parseLong(p[6 + i * 3]);
+						final int base = 5 + i * 4;
+						final String character = decode(p[base]);
+						final long lastSeen = Long.parseLong(p[base + 1]);
 						seen.put(character, lastSeen);
-						final String encodedKills = p[7 + i * 3];
+						final String encodedKills = p[base + 2];
 						if (!encodedKills.isEmpty()) {
 							for (final String token : encodedKills.split(";")) {
 								if (token.isEmpty()) {
@@ -402,8 +418,18 @@ public final class LockoutService {
 								}
 							}
 						}
+						final List<String> characterStyles = new ArrayList<>();
+						final String encodedStyles = p[base + 3];
+						if (!encodedStyles.isEmpty()) {
+							for (final String style : decode(encodedStyles).split("\t", -1)) {
+								if (!style.isEmpty()) {
+									characterStyles.add(style);
+								}
+							}
+						}
+						styles.put(character, characterStyles);
 					}
-					cache.put(path, new CacheEntry(path, length, modified, seen, kills));
+					cache.put(path, new CacheEntry(path, length, modified, seen, kills, styles));
 				} catch (Exception ignored) {
 				}
 			}
@@ -443,7 +469,10 @@ public final class LockoutService {
 						final String raw = k.areaId + "\t" + k.bossIndex + "\t" + k.bossName + "\t" + k.tier + "\t" + k.size + "\t" + k.timestampUtcMs;
 						kb.append(encode(raw));
 					}
-					line.append('\t').append(encode(ce.getKey())).append('\t').append(e.lastSeen.getOrDefault(ce.getKey(), 0L)).append('\t').append(kb);
+					final List<String> styleList = e.combatStyles.get(ce.getKey());
+					final String styles = styleList == null || styleList.isEmpty() ? "" : encode(String.join("\t", styleList));
+					line.append('\t').append(encode(ce.getKey())).append('\t').append(e.lastSeen.getOrDefault(ce.getKey(), 0L))
+							.append('\t').append(kb).append('\t').append(styles);
 				}
 				w.write(line.toString());
 				w.newLine();

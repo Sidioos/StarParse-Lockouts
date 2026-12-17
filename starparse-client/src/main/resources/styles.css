@@ -1078,6 +1078,12 @@ Text {
     -fx-text-fill: -fx-mid-text-color;
 }
 
+.lockout-char-style {
+    -fx-font-size: .78em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-soft-text;
+}
+
 .lockout-last-seen {
     -fx-text-fill: -fx-dark-text-color;
     -fx-font-size: .78em;
