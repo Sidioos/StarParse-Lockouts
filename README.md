@@ -29,6 +29,9 @@ your combat logs, in the style of BARAS's character lockouts view.
 - **Sorting**: click **CHARACTER** to sort alphabetically (click again to reverse); click any
   operation header to sort by that operation's lockout progress (full first, click again for
   empty first).
+- **Renamed characters:** logs are matched by the character's stable in-game ID, so after a
+  rename the lockouts, styles, and history appear once under the most recently seen name
+  instead of as separate rows.
 - **Show all** displays every character found in the logs, not just those with an active
   lockout. **Search** filters by character, server, operation, or combat style. Searching a
   combat style also matches its opposite-faction mirror (for example Assassin <-> Shadow),

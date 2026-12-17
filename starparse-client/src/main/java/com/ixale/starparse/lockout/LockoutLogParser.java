@@ -40,6 +40,7 @@ public final class LockoutLogParser {
 	private static final Pattern TIME = Pattern.compile("^\\[(\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3})\\]");
 	private static final Pattern AREA = Pattern.compile("AreaEntered \\{\\d+\\}:\\s*(.*?)\\s*\\{(\\d+)\\}(?:\\s+(\\d+) Player ([^{]+?))?(?:\\s+\\{\\d+\\})?\\]");
 	private static final Pattern SERVER_ID = Pattern.compile("\\(([A-Za-z]{2}\\d+)\\)\\s*(?:<[^>]*>)?\\s*$");
+	private static final Pattern PLAYER_GUID = Pattern.compile("^\\[[^\\]]+\\] \\[@[^#|]+#(\\d+)");
 
 	private static final String ENTER_COMBAT = "EnterCombat {836045448945489}";
 	private static final String EXIT_COMBAT = "ExitCombat {836045448945490}";
@@ -140,12 +141,15 @@ public final class LockoutLogParser {
 		public final Map<String, Long> lastSeen;
 		public final List<Kill> kills;
 		public final Map<String, List<String>> combatStyles;
+		public final Map<String, String> characterGuids;
 		public final String serverId;
 
-		ParseResult(final Map<String, Long> lastSeen, final List<Kill> kills, final Map<String, List<String>> combatStyles, final String serverId) {
+		ParseResult(final Map<String, Long> lastSeen, final List<Kill> kills, final Map<String, List<String>> combatStyles,
+				final Map<String, String> characterGuids, final String serverId) {
 			this.lastSeen = lastSeen;
 			this.kills = kills;
 			this.combatStyles = combatStyles;
+			this.characterGuids = characterGuids;
 			this.serverId = serverId;
 		}
 	}
@@ -287,6 +291,7 @@ public final class LockoutLogParser {
 		final List<Kill> kills = new ArrayList<>();
 		final Map<String, Set<String>> styleSets = new LinkedHashMap<>();
 		final Map<String, Set<String>> he1Abilities = new LinkedHashMap<>();
+		final Map<String, String> characterGuids = new LinkedHashMap<>();
 
 		boolean inCombat = false;
 		long currentAreaId = 0;
@@ -307,6 +312,10 @@ public final class LockoutLogParser {
 					if (pm.find()) {
 						character = pm.group(1);
 						this.activeCharacter = character;
+						final Matcher gm = PLAYER_GUID.matcher(line);
+						if (gm.find()) {
+							characterGuids.put(character, gm.group(1));
+						}
 					}
 					final Matcher sm = SERVER_ID.matcher(line);
 					if (sm.find()) {
@@ -376,6 +385,10 @@ public final class LockoutLogParser {
 						if (!newCharacter.isEmpty() && !newCharacter.equals(character)) {
 							character = newCharacter;
 							this.activeCharacter = newCharacter;
+							final Matcher gm = PLAYER_GUID.matcher(line);
+							if (gm.find()) {
+								characterGuids.put(newCharacter, gm.group(1));
+							}
 							lastSeen.putIfAbsent(newCharacter, tsUtc);
 							inCombat = false;
 							deadKillTargets.clear();
@@ -570,7 +583,7 @@ public final class LockoutLogParser {
 				}
 			}
 		}
-		return new ParseResult(lastSeen, kills, styles, serverId);
+		return new ParseResult(lastSeen, kills, styles, characterGuids, serverId);
 	}
 
 	/** Extracts the Combat Style from a DisciplineChanged line: "Style {id}/Discipline {id}". */

@@ -46,7 +46,7 @@ public final class LockoutService {
 	public static final DayOfWeek WEEKLY_RESET_DAY = DayOfWeek.TUESDAY;
 
 	private static final String CACHE_HEADER = "STARPARSE_LOCKOUTS_CACHE";
-	private static final int CACHE_VERSION = 10;
+	private static final int CACHE_VERSION = 11;
 	private static final String PTS_SERVER_ID = "he605";
 	private static final long PTS_RETENTION_MS = 7L * 24 * 60 * 60 * 1000;
 
@@ -128,9 +128,11 @@ public final class LockoutService {
 		final Map<String, Long> lastSeen;
 		final List<Kill> kills;
 		final Map<String, List<String>> combatStyles;
+		final Map<String, String> guids;
 
 		CacheEntry(final String path, final long length, final long modified, final String serverId,
-				final Map<String, Long> lastSeen, final List<Kill> kills, final Map<String, List<String>> combatStyles) {
+				final Map<String, Long> lastSeen, final List<Kill> kills, final Map<String, List<String>> combatStyles,
+				final Map<String, String> guids) {
 			this.path = path;
 			this.length = length;
 			this.modified = modified;
@@ -138,6 +140,7 @@ public final class LockoutService {
 			this.lastSeen = lastSeen;
 			this.kills = kills;
 			this.combatStyles = combatStyles;
+			this.guids = guids == null ? Collections.emptyMap() : guids;
 		}
 	}
 
@@ -231,7 +234,7 @@ public final class LockoutService {
 							charSeen.merge(k.character, mod, Math::max);
 						}
 					}
-					entry = new CacheEntry(path, len, mod, res.serverId, charSeen, res.kills, res.combatStyles);
+					entry = new CacheEntry(path, len, mod, res.serverId, charSeen, res.kills, res.combatStyles, res.characterGuids);
 					pruneExpiredPts(entry, cutoff);
 					if (isEmptyEntry(entry)) {
 						entry = null;
@@ -334,23 +337,38 @@ public final class LockoutService {
 		return false;
 	}
 
+	private static String identityKey(final CacheEntry entry, final String serverId, final String name) {
+		final String guid = entry.guids == null || name == null ? null : entry.guids.get(name);
+		if (guid != null && !guid.isEmpty()) {
+			return rowKey(serverId, "\u0002guid:" + guid);
+		}
+		return rowKey(serverId, "\u0002name:" + name);
+	}
+
 	private Snapshot buildSnapshot(final File logDirectory, final int logFiles, final long nowUtcMs) {
 		final Map<String, List<Kill>> killsByCharacter = new HashMap<>();
 		final Map<String, Long> lastSeen = new HashMap<>();
 		final Map<String, Set<String>> stylesByCharacter = new HashMap<>();
-		final Map<String, String> nameByKey = new HashMap<>();
+		final Map<String, String> latestName = new HashMap<>();
+		final Map<String, Long> latestNameMs = new HashMap<>();
+		final Map<String, String> fallbackName = new HashMap<>();
 		final Map<String, String> serverByKey = new HashMap<>();
 		for (final CacheEntry e : cache.values()) {
 			final String serverId = e.serverId == null ? "" : e.serverId;
 			for (final Map.Entry<String, Long> le : e.lastSeen.entrySet()) {
-				final String key = rowKey(serverId, le.getKey());
-				nameByKey.put(key, le.getKey());
+				final String key = identityKey(e, serverId, le.getKey());
+				fallbackName.putIfAbsent(key, le.getKey());
 				serverByKey.put(key, serverId);
-				lastSeen.merge(key, le.getValue(), Math::max);
+				final long ts = le.getValue();
+				lastSeen.merge(key, ts, Math::max);
+				if (ts >= latestNameMs.getOrDefault(key, Long.MIN_VALUE)) {
+					latestNameMs.put(key, ts);
+					latestName.put(key, le.getKey());
+				}
 			}
 			for (final Map.Entry<String, List<String>> se : e.combatStyles.entrySet()) {
-				final String key = rowKey(serverId, se.getKey());
-				nameByKey.put(key, se.getKey());
+				final String key = identityKey(e, serverId, se.getKey());
+				fallbackName.putIfAbsent(key, se.getKey());
 				serverByKey.put(key, serverId);
 				final Set<String> set = stylesByCharacter.computeIfAbsent(key, k -> new LinkedHashSet<>());
 				if (se.getValue() != null) {
@@ -359,8 +377,8 @@ public final class LockoutService {
 			}
 			for (final Kill k : e.kills) {
 				if (k.character != null && !k.character.isEmpty()) {
-					final String key = rowKey(serverId, k.character);
-					nameByKey.put(key, k.character);
+					final String key = identityKey(e, serverId, k.character);
+					fallbackName.putIfAbsent(key, k.character);
 					serverByKey.put(key, serverId);
 					killsByCharacter.computeIfAbsent(key, kk -> new ArrayList<>()).add(k);
 					lastSeen.merge(key, 0L, Math::max);
@@ -373,7 +391,7 @@ public final class LockoutService {
 		final List<CharacterRow> rows = new ArrayList<>();
 		for (final Map.Entry<String, List<Kill>> entry : killsByCharacter.entrySet()) {
 			final String characterKey = entry.getKey();
-			final String character = nameByKey.getOrDefault(characterKey, characterKey);
+			final String character = latestName.getOrDefault(characterKey, fallbackName.getOrDefault(characterKey, characterKey));
 			final String serverId = serverByKey.getOrDefault(characterKey, "");
 			final Map<String, Group> groups = new LinkedHashMap<>();
 			final List<Kill> kills = entry.getValue();
@@ -546,14 +564,15 @@ public final class LockoutService {
 					final long modified = Long.parseLong(p[3]);
 					final String serverId = decode(p[4]);
 					final int n = Integer.parseInt(p[5]);
-					if (p.length < 6 + n * 4) {
+					if (p.length < 6 + n * 5) {
 						continue;
 					}
 					final Map<String, Long> seen = new LinkedHashMap<>();
 					final List<Kill> kills = new ArrayList<>();
 					final Map<String, List<String>> styles = new LinkedHashMap<>();
+					final Map<String, String> guids = new LinkedHashMap<>();
 					for (int i = 0; i < n; i++) {
-						final int base = 6 + i * 4;
+						final int base = 6 + i * 5;
 						final String character = decode(p[base]);
 						final long lastSeen = Long.parseLong(p[base + 1]);
 						seen.put(character, lastSeen);
@@ -579,8 +598,12 @@ public final class LockoutService {
 							}
 						}
 						styles.put(character, characterStyles);
+						final String encodedGuid = p[base + 4];
+						if (!encodedGuid.isEmpty()) {
+							guids.put(character, decode(encodedGuid));
+						}
 					}
-					cache.put(path, new CacheEntry(path, length, modified, serverId, seen, kills, styles));
+					cache.put(path, new CacheEntry(path, length, modified, serverId, seen, kills, styles, guids));
 				} catch (Exception ignored) {
 				}
 			}
@@ -623,8 +646,10 @@ public final class LockoutService {
 					}
 					final List<String> styleList = e.combatStyles.get(ce.getKey());
 					final String styles = styleList == null || styleList.isEmpty() ? "" : encode(String.join("\t", styleList));
+					final String guid = e.guids == null ? "" : e.guids.getOrDefault(ce.getKey(), "");
 					line.append('\t').append(encode(ce.getKey())).append('\t').append(e.lastSeen.getOrDefault(ce.getKey(), 0L))
-							.append('\t').append(kb).append('\t').append(styles);
+							.append('\t').append(kb).append('\t').append(styles)
+							.append('\t').append(guid == null || guid.isEmpty() ? "" : encode(guid));
 				}
 				w.write(line.toString());
 				w.newLine();
