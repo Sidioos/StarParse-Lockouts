@@ -20,7 +20,11 @@ your combat logs, in the style of BARAS's character lockouts view.
   that have only used one combat style so far show that style alone; the second style appears
   once it is seen in a log. Source servers are read from the server ID in the log's first line
   (e.g. `he3001` = Satele Shan, `he3000` = Star Forge), so same-named characters on different
-  servers get separate rows.
+  servers get separate rows. Since `he1`
+  logs omit `DisciplineChanged`, styles on that server are inferred from the character's
+  class recharge ability (Channel Hatred, Meditation, Recuperate, Seethe, Recharge and
+  Reload) together with style-specific abilities; if only a class buff is present, the
+  base class is shown instead.
 - **Difficulty toggles**: `SM` (Story), `VM` (Veteran), `NiM` (Master). Clicking one isolates that
   difficulty (filtering out the other two); click the isolated toggle again to show all three.
 - **Server filter**: the **All Servers** menu next to **Show all** lists only servers detected
@@ -35,11 +39,7 @@ your combat logs, in the style of BARAS's character lockouts view.
 - **Show all** displays every character found in the logs, not just those with an active
   lockout. **Search** filters by character, server, operation, or combat style. Searching a
   combat style also matches its opposite-faction mirror (for example Assassin <-> Shadow),
-  except on server `he1` where only the exact combat styles are matched. Since `he1`
-  logs omit `DisciplineChanged`, styles on that server are inferred from the character's
-  class recharge ability (Channel Hatred, Meditation, Recuperate, Seethe, Recharge and
-  Reload) together with style-specific abilities; if only a class buff is present, the
-  base class is shown instead.
+  except on server `he1` where only the exact combat styles are matched. 
 - **Reset rules** match BARAS:
   - Story Mode: daily at 12:00 UTC.
   - Veteran/Master: weekly on Tuesday at 12:00 UTC.
