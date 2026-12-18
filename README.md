@@ -1,7 +1,7 @@
 # StarParse — Lockouts fork
 
-Modified build of [Ixale's StarParse](https://git.jedi95.com/jedi95/StarParse), based on jedi95's
-`r2` source release (the build that fixed combats splitting when a player dies and is revived).
+Modified build of [Ixale's StarParse](https://github.com/Ixale/StarParse), based on [jedi95's
+`r2` source release](https://github.com/jedi95/StarParse) (the build that fixed combats splitting when a player dies and is revived).
 
 ## Changes in this fork
 
@@ -97,7 +97,7 @@ replace it with the jar built above.
 ## Credits
 
 - **StarParse** by Ixale; source baseline from
-  [jedi95/StarParse r2](https://git.jedi95.com/jedi95/StarParse/releases/tag/r2).
+  [jedi95/StarParse r2](https://github.com/jedi95/StarParse/releases).
 - **BARAS** encounter/lockout definitions (MIT):
   [github.com/baras-app/baras](https://github.com/baras-app/baras).
 
