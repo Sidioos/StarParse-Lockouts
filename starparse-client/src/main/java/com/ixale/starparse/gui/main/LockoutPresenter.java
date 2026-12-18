@@ -23,6 +23,8 @@ import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
@@ -51,6 +53,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.TimeZone;
 
@@ -103,6 +106,8 @@ public class LockoutPresenter implements Initializable {
 	@FXML
 	private TextField searchField;
 	@FXML
+	private Button cleanupButton;
+	@FXML
 	private Button refreshButton;
 	@FXML
 	private Label resetLabel, statusLabel;
@@ -122,6 +127,7 @@ public class LockoutPresenter implements Initializable {
 	private Config config;
 	private Snapshot snapshot;
 	private boolean scannedOnce = false;
+	private boolean cleaning = false;
 	private boolean scanning = false;
 	private Timeline clock;
 	private Long sortOperationAreaId = null;
@@ -148,6 +154,10 @@ public class LockoutPresenter implements Initializable {
 		serverFilterButton.setDisable(true);
 		searchField.textProperty().addListener((obs, o, n) -> rebuildMatrix());
 		refreshButton.setOnAction(e -> refresh());
+		if (cleanupButton != null) {
+			cleanupButton.setOnAction(e -> cleanupLogs());
+			Tooltip.install(cleanupButton, new Tooltip("Remove combat logs that contain no EnterCombat event"));
+		}
 
 		updateResetClock();
 		clock = new Timeline(new KeyFrame(Duration.seconds(30), e -> updateResetClock()));
@@ -301,7 +311,7 @@ public class LockoutPresenter implements Initializable {
 	}
 
 	private void refresh() {
-		if (scanning) {
+		if (scanning || cleaning) {
 			return;
 		}
 		if (config == null) {
@@ -312,6 +322,9 @@ public class LockoutPresenter implements Initializable {
 		final File logDir = dir != null ? new File(dir) : null;
 		scanning = true;
 		refreshButton.setDisable(true);
+		if (cleanupButton != null) {
+			cleanupButton.setDisable(true);
+		}
 		statusLabel.setText("Scanning combat logs...");
 		showPlaceholder("Scanning combat logs...");
 
@@ -328,6 +341,9 @@ public class LockoutPresenter implements Initializable {
 					scannedOnce = true;
 					scanning = false;
 					refreshButton.setDisable(false);
+					if (cleanupButton != null) {
+						cleanupButton.setDisable(false);
+					}
 					refreshServerMenu();
 					final ZonedDateTime at = Instant.ofEpochMilli(result.scannedAtUtcMs).atZone(configuredZone());
 					statusLabel.setText(result.logFiles + " logs");
@@ -340,6 +356,9 @@ public class LockoutPresenter implements Initializable {
 				Platform.runLater(() -> {
 					scanning = false;
 					refreshButton.setDisable(false);
+					if (cleanupButton != null) {
+						cleanupButton.setDisable(false);
+					}
 					statusLabel.setText("Scan failed: " + ex.getMessage());
 					showPlaceholder("Unable to scan combat logs.");
 				});
@@ -347,6 +366,122 @@ public class LockoutPresenter implements Initializable {
 		}, "LockoutScanner");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	private void cleanupLogs() {
+		if (scanning || cleaning) {
+			return;
+		}
+		if (config == null) {
+			statusLabel.setText("Configuration not loaded");
+			return;
+		}
+		final String dir = config.getLogDirectory();
+		final File logDir = dir != null ? new File(dir) : null;
+		if (logDir == null || !logDir.isDirectory()) {
+			statusLabel.setText("Log directory not found");
+			return;
+		}
+		cleaning = true;
+		if (cleanupButton != null) {
+			cleanupButton.setDisable(true);
+		}
+		refreshButton.setDisable(true);
+		statusLabel.setText("Checking combat logs...");
+		final Thread t = new Thread(() -> {
+			try {
+				final List<File> candidates = LockoutService.findLogsWithoutEnterCombat(logDir, (scanned, total, fileName) ->
+						Platform.runLater(() -> {
+							if (cleaning) {
+								statusLabel.setText("Checking combat logs " + scanned + "/" + total + "...");
+							}
+						}));
+				long bytes = 0;
+				for (final File f : candidates) {
+					bytes += Math.max(0L, f.length());
+				}
+				final long totalBytes = bytes;
+				Platform.runLater(() -> confirmCleanup(candidates, totalBytes));
+			} catch (Exception ex) {
+				logger.warn("Lockout cleanup check failed: " + ex.getMessage(), ex);
+				Platform.runLater(() -> {
+					finishCleanupUi();
+					statusLabel.setText("Cleanup check failed: " + ex.getMessage());
+				});
+			}
+		}, "LockoutCleanupCheck");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private void confirmCleanup(final List<File> candidates, final long totalBytes) {
+		if (candidates.isEmpty()) {
+			finishCleanupUi();
+			statusLabel.setText("No combat logs to clean up");
+			return;
+		}
+		final Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+		alert.setTitle("Cleanup combat logs");
+		alert.setHeaderText("Delete " + candidates.size() + " combat log" + (candidates.size() == 1 ? "" : "s") + " with no EnterCombat?");
+		alert.setContentText("This permanently removes " + formatBytes(totalBytes) + " from:\n" + config.getLogDirectory() + "\n\nThis cannot be undone.");
+		alert.getButtonTypes().setAll(ButtonType.CANCEL, ButtonType.OK);
+		if (alert.getDialogPane().lookupButton(ButtonType.OK) instanceof Button) {
+			((Button) alert.getDialogPane().lookupButton(ButtonType.OK)).setText("Cleanup");
+		}
+		final Optional<ButtonType> result = alert.showAndWait();
+		if (result.isPresent() && result.get() == ButtonType.OK) {
+			deleteCleanupCandidates(candidates);
+		} else {
+			finishCleanupUi();
+			statusLabel.setText(snapshot != null ? snapshot.logFiles + " logs" : "Cleanup cancelled");
+		}
+	}
+
+	private void deleteCleanupCandidates(final List<File> candidates) {
+		statusLabel.setText("Removing " + candidates.size() + " combat logs...");
+		final Thread t = new Thread(() -> {
+			int deleted = 0;
+			int failed = 0;
+			for (final File f : candidates) {
+				if (f.delete()) {
+					deleted++;
+				} else {
+					failed++;
+				}
+			}
+			final int deletedCount = deleted;
+			final int failedCount = failed;
+			Platform.runLater(() -> {
+				cleaning = false;
+				if (cleanupButton != null) {
+					cleanupButton.setDisable(false);
+				}
+				if (failedCount > 0) {
+					statusLabel.setText("Removed " + deletedCount + " logs; " + failedCount + " could not be deleted");
+				}
+				refresh();
+			});
+		}, "LockoutCleanupDelete");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private void finishCleanupUi() {
+		cleaning = false;
+		if (cleanupButton != null) {
+			cleanupButton.setDisable(false);
+		}
+		refreshButton.setDisable(false);
+	}
+
+	private static String formatBytes(final long bytes) {
+		if (bytes >= 1024L * 1024L) {
+			return String.format(Locale.ENGLISH, "%.1f MB", bytes / (1024.0 * 1024.0));
+		}
+		if (bytes >= 1024L) {
+			return String.format(Locale.ENGLISH, "%.1f KB", bytes / 1024.0);
+		}
+		return bytes + " B";
 	}
 
 	private ZoneId configuredZone() {

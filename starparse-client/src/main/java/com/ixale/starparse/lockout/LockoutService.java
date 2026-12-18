@@ -194,6 +194,63 @@ public final class LockoutService {
 		}
 	}
 
+	private static final byte[] ENTER_COMBAT_BYTES = "EnterCombat".getBytes(StandardCharsets.US_ASCII);
+
+	/** Returns combat_*.txt logs that contain no EnterCombat event, sorted by name. */
+	public static List<File> findLogsWithoutEnterCombat(final File logDirectory, final ProgressListener progress) {
+		final List<File> out = new ArrayList<>();
+		if (logDirectory == null || !logDirectory.isDirectory()) {
+			return out;
+		}
+		final File[] list = logDirectory.listFiles();
+		if (list == null) {
+			return out;
+		}
+		final List<File> files = new ArrayList<>();
+		for (final File f : list) {
+			if (f.isFile() && f.getName().startsWith("combat_") && f.getName().endsWith(".txt")) {
+				files.add(f);
+			}
+		}
+		files.sort(Comparator.comparing(File::getName));
+		int i = 0;
+		for (final File f : files) {
+			i++;
+			if (!containsEnterCombat(f)) {
+				out.add(f);
+			}
+			if (progress != null) {
+				progress.onProgress(i, files.size(), f.getName());
+			}
+		}
+		return out;
+	}
+
+	private static boolean containsEnterCombat(final File file) {
+		final byte[] token = ENTER_COMBAT_BYTES;
+		int matched = 0;
+		try (InputStream in = new FileInputStream(file)) {
+			final byte[] buf = new byte[1 << 20];
+			int n;
+			while ((n = in.read(buf)) > 0) {
+				for (int i = 0; i < n; i++) {
+					final byte b = buf[i];
+					if (b == token[matched]) {
+						matched++;
+						if (matched == token.length) {
+							return true;
+						}
+					} else {
+						matched = b == token[0] ? 1 : 0;
+					}
+				}
+			}
+		} catch (Exception ignored) {
+			return true;
+		}
+		return false;
+	}
+
 	public synchronized Snapshot scan(final File logDirectory, final ProgressListener progress, final long nowUtcMs) {
 		if (!cacheLoaded) {
 			loadCache();

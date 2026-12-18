@@ -18,6 +18,7 @@
         <TextField fx:id="searchField" prefWidth="135.0" promptText="Search..." />
         <Region HBox.hgrow="ALWAYS" />
         <Label fx:id="statusLabel" minWidth="-Infinity" styleClass="lockout-status" text="Not scanned yet" />
+        <Button fx:id="cleanupButton" focusTraversable="false" mnemonicParsing="false" text="Cleanup" />
         <Button fx:id="refreshButton" focusTraversable="false" mnemonicParsing="false" text="Refresh" />
       </children>
       <padding>
