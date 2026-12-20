@@ -547,9 +547,9 @@ public class Dxun extends Raid {
 	public static class ApexVoltinatorChallenge extends CombatChallenge {
 		public ApexVoltinatorChallenge() {
 			super(RaidChallengeName.Voltinator, APEX_VG_PHASE_VOLTINATOR, CombatChallenge.Type.DAMAGE,
-					Collections.singletonMap("VoltinatorTargetGuids",
+					Collections.<String, Object>singletonMap("VoltinatorTargetGuids",
 							Arrays.asList(APEX_VG_SM_8M, APEX_VG_SM_16M, APEX_VG_HM_8M, APEX_VG_HM_16M)),
-					"target_guid IN (:VoltinatorTargetGuids) AND absorbed IS NOT NULL", true);
+					"target_guid IN (:VoltinatorTargetGuids) AND absorbed IS NOT NULL");
 		}
 	}
 }

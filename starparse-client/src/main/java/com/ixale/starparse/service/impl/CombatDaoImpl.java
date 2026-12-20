@@ -8,7 +8,6 @@ import com.ixale.starparse.domain.CombatSelection;
 import com.ixale.starparse.domain.Effect;
 import com.ixale.starparse.domain.EntityGuid;
 import com.ixale.starparse.domain.Event;
-import com.ixale.starparse.domain.RaidChallengeName;
 import com.ixale.starparse.domain.stats.AbsorptionStats;
 import com.ixale.starparse.domain.stats.ChallengeStats;
 import com.ixale.starparse.domain.stats.CombatMitigationStats;
@@ -1506,7 +1505,7 @@ public class CombatDaoImpl extends H2Dao implements CombatDao {
 		args.put("tickTo", combatSel != null && combatSel.getTickTo() != null ? combatSel.getTickTo() : Integer.MAX_VALUE);
 		args.put("phaseNames", new ArrayList<>(phasesToChallenges.keySet()));
 
-		final List<ChallengeStats> challengeStatsList = getJdbcTemplate().query(SQL_GET_COMBAT_CHALLENGES,
+		return getJdbcTemplate().query(SQL_GET_COMBAT_CHALLENGES,
 				args,
 				new RowMapper<ChallengeStats>() {
 					Long tickFrom, tickTo;
@@ -1579,48 +1578,6 @@ public class CombatDaoImpl extends H2Dao implements CombatDao {
 						}
 					}
 				});
-
-		if (challengeStatsList == null || challengeStatsList.isEmpty()) {
-			return challengeStatsList;
-		}
-
-		final Map<RaidChallengeName, ChallengeStats> cumulativeStats = new HashMap<>();
-		final List<ChallengeStats> result = new ArrayList<>();
-		for (final ChallengeStats stats : challengeStatsList) {
-			if (stats == null) {
-				continue;
-			}
-			CombatChallenge challenge = null;
-			for (final CombatChallenge ch : availableChallenges) {
-				if (ch.getChallengeName() == stats.getChallengeName()) {
-					challenge = ch;
-					break;
-				}
-			}
-			if (challenge == null || !challenge.isCumulative()) {
-				result.add(stats);
-				continue;
-			}
-			final ChallengeStats existing = cumulativeStats.get(stats.getChallengeName());
-			if (existing == null) {
-				cumulativeStats.put(stats.getChallengeName(), stats);
-			} else {
-				final int damage = (existing.getDamage() == null ? 0 : existing.getDamage())
-						+ (stats.getDamage() == null ? 0 : stats.getDamage());
-				final int heal = (existing.getHeal() == null ? 0 : existing.getHeal())
-						+ (stats.getHeal() == null ? 0 : stats.getHeal());
-				final int effectiveHeal = (existing.getEffectiveHeal() == null ? 0 : existing.getEffectiveHeal())
-						+ (stats.getEffectiveHeal() == null ? 0 : stats.getEffectiveHeal());
-				final long tickFrom = Math.min(existing.getTickFrom(), stats.getTickFrom());
-				final long tickTo = Math.max(
-						existing.getTickTo() == null ? existing.getTickFrom() : existing.getTickTo(),
-						stats.getTickTo() == null ? stats.getTickFrom() : stats.getTickTo());
-				cumulativeStats.put(stats.getChallengeName(), new ChallengeStats(
-						stats.getChallengeName(), tickFrom, tickTo, damage, heal, effectiveHeal));
-			}
-		}
-		result.addAll(cumulativeStats.values());
-		return result;
 	}
 
 	@Override
