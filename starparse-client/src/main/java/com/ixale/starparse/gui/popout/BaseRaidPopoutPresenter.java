@@ -295,7 +295,7 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 	}
 
 	protected String formatValuePerSecond(final ValueType setKey, final Integer value) {
-		return ValueType.DAMAGE.equals(setKey) ? Format.formatThousands(value) : Format.formatAdaptive(value);
+		return ValueType.DAMAGE.equals(setKey) ? Format.formatDps(value) : Format.formatAdaptive(value);
 	}
 
 	abstract protected ValueType getSetKey(final RaidCombatMessage message);
