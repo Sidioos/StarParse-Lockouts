@@ -113,7 +113,13 @@ public enum RaidBossName {
 	Watchdog("Watchdog"),
 	LordValeo("Lord Valeo"),
 	LordKanoth("Lord Kanoth"),
-	LadyDominique("Lady Dominique")
+	LadyDominique("Lady Dominique"),
+
+	// Children of Nul 8.0
+	KenoxOro("Kenox Oro"),
+	ForceExperimentV0R("Force Experiment V-0R"),
+	EngineAntechamber("Engine Antechamber"),
+	VunsillaAkossa("Vunsilla Akossa")
 	;
 
 	private final String fullName;

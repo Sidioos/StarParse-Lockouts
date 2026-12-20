@@ -131,6 +131,7 @@ public class LockoutPresenter implements Initializable {
 	private boolean scanning = false;
 	private Timeline clock;
 	private Long sortOperationAreaId = null;
+	private boolean sortByLastSeen = false;
 	private boolean sortAscending = true;
 	private String selectedServerId = null;
 	private final List<ServerOption> serverOptions = new ArrayList<>();
@@ -595,7 +596,8 @@ public class LockoutPresenter implements Initializable {
 
 		// header row
 		final boolean charSortActive = sortOperationAreaId == null;
-		final Label charHeader = new Label("CHARACTER" + (charSortActive ? " " + sortArrow() : ""));
+		final Label charHeader = new Label("CHARACTER"
+				+ (charSortActive ? " " + (sortByLastSeen ? "LAST SEEN " : "") + sortArrow() : ""));
 		charHeader.getStyleClass().addAll("lockout-header-cell", "lockout-header-clickable");
 		charHeader.setMinWidth(charWidth);
 		charHeader.setPrefWidth(charWidth);
@@ -603,8 +605,8 @@ public class LockoutPresenter implements Initializable {
 		charHeader.setCursor(Cursor.HAND);
 		charHeader.setAlignment(Pos.TOP_LEFT);
 		charHeader.setMaxHeight(Double.MAX_VALUE);
-		charHeader.setOnMouseClicked(e -> handleCharacterSort());
-		Tooltip.install(charHeader, new Tooltip("Click to sort by character name (A-Z / Z-A)"));
+		charHeader.setOnMouseClicked(e -> handleCharacterSort(e.isShiftDown()));
+		Tooltip.install(charHeader, new Tooltip("Click to sort by character name (A-Z / Z-A)\nShift+click to sort by last seen date (newest / oldest)"));
 		headerGrid.add(charHeader, 0, 0);
 		final Label headerFiller = new Label();
 		headerFiller.getStyleClass().add("lockout-header-cell");
@@ -804,11 +806,20 @@ public class LockoutPresenter implements Initializable {
 		}
 	}
 
-	private void handleCharacterSort() {
-		if (sortOperationAreaId == null) {
+	private void handleCharacterSort(final boolean shiftDown) {
+		if (shiftDown) {
+			if (sortOperationAreaId == null && sortByLastSeen) {
+				sortAscending = !sortAscending;
+			} else {
+				sortOperationAreaId = null;
+				sortByLastSeen = true;
+				sortAscending = false; // Most recently seen first.
+			}
+		} else if (sortOperationAreaId == null && !sortByLastSeen) {
 			sortAscending = !sortAscending;
 		} else {
 			sortOperationAreaId = null;
+			sortByLastSeen = false;
 			sortAscending = true;
 		}
 		rebuildMatrix();
@@ -819,6 +830,7 @@ public class LockoutPresenter implements Initializable {
 			sortAscending = !sortAscending;
 		} else {
 			sortOperationAreaId = op.areaId;
+			sortByLastSeen = false;
 			sortAscending = false;
 		}
 		rebuildMatrix();
@@ -831,6 +843,28 @@ public class LockoutPresenter implements Initializable {
 	private int compareRows(final CharacterRow a, final CharacterRow b, final Operation sortOperation, final List<String> tiers) {
 		int cmp;
 		if (sortOperation == null) {
+			if (sortByLastSeen) {
+				final boolean aNeverSeen = a.lastSeenUtcMs <= 0;
+				final boolean bNeverSeen = b.lastSeenUtcMs <= 0;
+				if (aNeverSeen != bNeverSeen) {
+					// Keep "Never logged" rows at the bottom in both directions.
+					return aNeverSeen ? 1 : -1;
+				}
+				if (!aNeverSeen) {
+					cmp = Long.compare(a.lastSeenUtcMs, b.lastSeenUtcMs);
+					if (!sortAscending) {
+						cmp = -cmp;
+					}
+					if (cmp != 0) {
+						return cmp;
+					}
+				}
+				cmp = a.name.compareToIgnoreCase(b.name);
+				if (cmp == 0) {
+					cmp = a.serverName.compareToIgnoreCase(b.serverName);
+				}
+				return cmp;
+			}
 			cmp = a.name.compareToIgnoreCase(b.name);
 			if (cmp == 0) {
 				cmp = a.serverName.compareToIgnoreCase(b.serverName);

@@ -19,6 +19,8 @@ import com.ixale.starparse.domain.Raid;
 import com.ixale.starparse.domain.Raid.Mode;
 import com.ixale.starparse.domain.Raid.Size;
 import com.ixale.starparse.domain.RaidBoss;
+import com.ixale.starparse.domain.RaidBossName;
+import com.ixale.starparse.domain.ops.Iokath;
 import com.ixale.starparse.domain.RaidBoss.BossUpgrade;
 import com.ixale.starparse.service.impl.Context;
 import com.ixale.starparse.time.TimeUtils;
@@ -76,6 +78,12 @@ public class Parser {
 	private static final Logger logger = LoggerFactory.getLogger(Parser.class);
 
 	// combat_2014-01-26_21_17_31_474300
+	private int izaxShieldCombatId = -1;
+	private boolean izaxShieldActive;
+	private long izaxShieldMaxHp, izaxShieldCurrentHp;
+	private Long izaxShieldTargetGuid;
+	private Actor izaxShieldActor;
+
 	private final static Pattern filePattern = Pattern
 			.compile("^combat_(?<Year>\\d{4})-(?<Month>\\d{2})-(?<Day>\\d{2})_(?<HH>\\d{2})_\\d{2}_\\d{2}_\\d{6}\\.txt$");
 	private Matcher fileMatcher;
@@ -795,8 +803,50 @@ public class Parser {
 			processEventHots(e, baseMatcher);
 		}
 
+		if (combat != null && combat.getBoss() != null && combat.getBoss().getRaidBossName() == RaidBossName.Izax) {
+			processEventIzaxShield(e);
+		}
 		events.add(e);
 		return wasInCombat && combat == null;
+	}
+
+	private void processEventIzaxShield(final Event e) {
+		if (izaxShieldCombatId != combat.getCombatId()) {
+			izaxShieldCombatId = combat.getCombatId();
+			izaxShieldActive = false;
+			izaxShieldCurrentHp = 0;
+			izaxShieldTargetGuid = null;
+			izaxShieldActor = new Actor("Izax Shield", Actor.Type.NPC, Iokath.IZAX_DAMAGED_DEFLECTOR_SHIELD, 0L);
+		}
+
+		if (isEffectEqual(e, Iokath.IZAX_DAMAGED_DEFLECTOR_SHIELD)) {
+			if (isActionApply(e)) {
+				izaxShieldMaxHp = Iokath.getIzaxShieldMaxHp(combat.getBoss().getMode(), combat.getBoss().getSize(), context.getVersion());
+				izaxShieldCurrentHp = izaxShieldMaxHp;
+				izaxShieldTargetGuid = e.getTarget() != null ? e.getTarget().getGuid() : null;
+				izaxShieldActive = true;
+				updateIzaxShieldState(e);
+			} else if (isActionRemove(e)) {
+				izaxShieldActive = false;
+				izaxShieldCurrentHp = 0;
+				updateIzaxShieldState(e);
+			}
+			return;
+		}
+
+		if (!izaxShieldActive || !isEffectDamage(e) || e.getAbsorbed() == null || e.getAbsorbed() <= 0) {
+			return;
+		}
+		if (e.getTarget() == null || !Objects.equals(e.getTarget().getGuid(), izaxShieldTargetGuid)) {
+			return;
+		}
+		izaxShieldCurrentHp = Math.max(0, izaxShieldCurrentHp - e.getAbsorbed());
+		updateIzaxShieldState(e);
+	}
+
+	private void updateIzaxShieldState(final Event e) {
+		context.setCombatActorStateForced(combat, izaxShieldActor, Iokath.getIzaxShieldNpc(),
+				izaxShieldCurrentHp, izaxShieldMaxHp, e.getTimestamp() - combat.getTimeFrom());
 	}
 
 	private long getTimestamp(Matcher m) {
@@ -931,16 +981,16 @@ public class Parser {
 			s = Size.Eight;
 			m = Mode.NiM;
 		} else if (instanceType != null) {
-			if (instanceType.contains("16 ") || instanceType.contains("16 ")) {
+			if (instanceType.contains("16 ") || instanceType.contains("16ï¿½")) {
 				s = Size.Sixteen;
-			} else if (instanceType.contains("8 ") || instanceType.contains("8 ")) {
+			} else if (instanceType.contains("8 ") || instanceType.contains("8ï¿½")) {
 				s = Size.Eight;
 			}
 			if (instanceType.contains("Story") || instanceType.contains("histoire")) {
 				m = Mode.SM;
-			} else if (instanceType.contains("Veteran") || instanceType.contains("vétéran")) {
+			} else if (instanceType.contains("Veteran") || instanceType.contains("vï¿½tï¿½ran")) {
 				m = Mode.HM;
-			} else if (instanceType.contains("Master") || instanceType.contains("maître")) {
+			} else if (instanceType.contains("Master") || instanceType.contains("maï¿½tre")) {
 				m = Mode.NiM;
 			}
 		}

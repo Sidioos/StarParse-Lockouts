@@ -243,6 +243,17 @@ public class Context {
 		if (maxHp == null || currentHp == null || maxHp.equals(currentHp)) {
 			return;
 		}
+		setCombatActorState(combat, actor, npc, Long.valueOf(currentHp), Long.valueOf(maxHp), tick, true);
+	}
+
+	public void setCombatActorStateForced(final Combat combat, final Actor actor, final Raid.Npc npc, final long currentHp, final long maxHp, final long tick) {
+		setCombatActorState(combat, actor, npc, currentHp, maxHp, tick, false);
+	}
+
+	private void setCombatActorState(final Combat combat, final Actor actor, final Raid.Npc npc, final long currentHp, final long maxHp, final long tick, final boolean onlyWhenDamaged) {
+		if (onlyWhenDamaged && maxHp == currentHp) {
+			return;
+		}
 		final CombatInfo combatInfo = this.combatInfo.get(combat.getCombatId());
 		if (combatInfo != null) {
 			CombatActorState cas = combatInfo.getCombatActorStates().get(actor);
@@ -252,8 +263,8 @@ public class Context {
 			} else {
 				cas.setTick(tick);
 			}
-			cas.setCurrentHp(Long.valueOf(currentHp));
-			cas.setMaxHp(Long.valueOf(maxHp));
+			cas.setCurrentHp(currentHp);
+			cas.setMaxHp(maxHp);
 		}
 	}
 

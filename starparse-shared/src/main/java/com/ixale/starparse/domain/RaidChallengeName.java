@@ -17,7 +17,9 @@ public enum RaidChallengeName {
 	TanksShield("Shield"),
 	KephessWalker("Walker"),
 
-	StyrakManifestation("Manifestation");
+	StyrakManifestation("Manifestation"),
+
+	Voltinator("Voltinator");
 
 	private final String fullName;
 

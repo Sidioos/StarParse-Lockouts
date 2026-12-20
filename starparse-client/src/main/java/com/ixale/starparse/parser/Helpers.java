@@ -9,6 +9,7 @@ import com.ixale.starparse.domain.Event;
 import com.ixale.starparse.domain.Raid;
 import com.ixale.starparse.domain.RaidBoss;
 import com.ixale.starparse.domain.RaidBossName;
+import com.ixale.starparse.domain.ops.ChildrenOfNul;
 import com.ixale.starparse.domain.ops.DreadFortress;
 import com.ixale.starparse.domain.ops.DreadPalace;
 import com.ixale.starparse.domain.ops.Dxun;
@@ -336,6 +337,7 @@ public class Helpers {
 			new Iokath(),
 			new Dxun(),
 			new R4Anomaly(),
+			new ChildrenOfNul(),
 			new RelentlessReplication()
 	};
 

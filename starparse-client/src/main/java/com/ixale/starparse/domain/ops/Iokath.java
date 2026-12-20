@@ -41,6 +41,9 @@ public class Iokath extends Raid {
 			IZAX_HM_8M = 4163133274849280L, // Relay tower
 			IZAX_HM_16M = 4163137569816576L; // Relay tower
 
+	public static final long IZAX_DAMAGED_DEFLECTOR_SHIELD = 4162922821451776L;
+	private static final Raid.Npc IZAX_SHIELD_NPC = new Raid.Npc(NpcType.boss_4, "Izax Shield", 0.0);
+
 	public Iokath() {
 		super("Gods of the Machine");
 
@@ -206,6 +209,21 @@ public class Iokath extends Raid {
 //		npcs.put(4158331501412352L, new Npc(NpcToughness.boss_1)); // Electro-Tether Droid, raidTrash, poi5_electro_tether_droid, npc.operation.iokath.enemy.difficulty_1.trash.poi5_electro_tether_droid
 //		npcs.put(4159267804282880L, new Npc(NpcToughness.boss_1)); // Electro Tether Droid, raidTrash, poi5_electro_tether_droid_story, npc.operation.iokath.enemy.difficulty_1.trash.poi5_electro_tether_droid_story
 
+	}
+
+	public static long getIzaxShieldMaxHp(final Raid.Mode mode, final Raid.Size size, final String version) {
+		final double coefficient;
+		if (size == Raid.Size.Sixteen) {
+			coefficient = mode == Raid.Mode.SM ? 3.71918 : (mode == Raid.Mode.HM ? 7.314 : 6.864);
+		} else {
+			coefficient = mode == Raid.Mode.SM ? 1.48768 : (mode == Raid.Mode.HM ? 3.219 : 3.008);
+		}
+		final long standardHealth = (version != null && version.startsWith("8")) ? 1350180L : 711400L;
+		return Math.round(coefficient * standardHealth);
+	}
+
+	public static Raid.Npc getIzaxShieldNpc() {
+		return IZAX_SHIELD_NPC;
 	}
 
 	@Override

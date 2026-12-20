@@ -1,0 +1,64 @@
+package com.ixale.starparse.domain.ops;
+
+import com.ixale.starparse.domain.NpcType;
+import com.ixale.starparse.domain.Raid;
+import com.ixale.starparse.domain.RaidBoss;
+import com.ixale.starparse.domain.RaidBossName;
+
+/**
+ * Children of Nul, added in game update 8.0.
+ *
+ * The client uses the same boss entity GUIDs for Story and Veteran 8-player
+ * difficulties, so the shared GUIDs are registered as SM 8m confident IDs.
+ * Veteran 8m is still distinguished through the combat instance mode (the
+ * parser resolves the same GUID to the HM 8m RaidBoss instance).
+ */
+public class ChildrenOfNul extends Raid {
+
+	private static final long KENOX_ORO = 4922389003501568L,
+			FORCE_EXPERIMENT_V0R = 4932512241418240L,
+			DARK_CHILD_OF_NUL = 4946333446176768L,
+			LIGHT_CHILD_OF_NUL = 4946329151209472L,
+			VUNSILLA_AKOSSA = 4946380690817024L;
+
+	public ChildrenOfNul() {
+		super("Children of Nul");
+
+		RaidBoss.add(this, RaidBossName.KenoxOro,
+				new long[]{KENOX_ORO}, // SM 8m / HM 8m share the entity GUID
+				null, // SM 16m
+				null, // HM 8m (resolved via instance mode)
+				null, // HM 16m
+				null);
+
+		RaidBoss.add(this, RaidBossName.ForceExperimentV0R,
+				new long[]{FORCE_EXPERIMENT_V0R}, // SM 8m / HM 8m
+				null,
+				null,
+				null,
+				null);
+
+		RaidBoss.add(this, RaidBossName.EngineAntechamber,
+				new long[]{DARK_CHILD_OF_NUL, LIGHT_CHILD_OF_NUL}, // SM 8m / HM 8m
+				null,
+				null,
+				null,
+				null);
+
+		RaidBoss.add(this, RaidBossName.VunsillaAkossa,
+				new long[]{VUNSILLA_AKOSSA}, // SM 8m / HM 8m
+				null,
+				null,
+				null,
+				null);
+
+		npcs.put(KENOX_ORO, new Npc(NpcType.boss_raid));
+		npcs.put(FORCE_EXPERIMENT_V0R, new Npc(NpcType.boss_raid));
+		npcs.put(DARK_CHILD_OF_NUL, new Npc(NpcType.boss_raid));
+		npcs.put(LIGHT_CHILD_OF_NUL, new Npc(NpcType.boss_raid));
+		npcs.put(VUNSILLA_AKOSSA, new Npc(NpcType.boss_raid));
+		// Last Daughter appears during the Engine Antechamber encounter but does
+		// not trigger the encounter itself.
+		npcs.put(4946831662383104L, new Npc(NpcType.boss_1));
+	}
+}

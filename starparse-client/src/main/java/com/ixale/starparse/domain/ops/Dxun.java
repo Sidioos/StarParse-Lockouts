@@ -1,17 +1,21 @@
 package com.ixale.starparse.domain.ops;
 
 import com.ixale.starparse.domain.Combat;
+import com.ixale.starparse.domain.CombatChallenge;
 import com.ixale.starparse.domain.Event;
 import com.ixale.starparse.domain.NpcType;
 import com.ixale.starparse.domain.Raid;
 import com.ixale.starparse.domain.RaidBoss;
 import com.ixale.starparse.domain.RaidBoss.BossUpgradeCallback;
 import com.ixale.starparse.domain.RaidBossName;
+import com.ixale.starparse.domain.RaidChallengeName;
 import com.ixale.starparse.parser.Helpers;
 import com.ixale.starparse.timer.BaseTimer;
 import com.ixale.starparse.timer.TimerManager;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 
 public class Dxun extends Raid {
@@ -123,7 +127,7 @@ public class Dxun extends Raid {
 					}
 				});
 //
-//		addChallenge(RaidBossName.ApexVanguard, new ApexVoltinatorChallenge());
+		addChallenge(RaidBossName.ApexVanguard, new ApexVoltinatorChallenge());
 
 		npcs.put(4246356856143872L, new Npc(NpcType.boss_1 /*boss_raid*/)); // Stampeding Bull, boss.the_pack_leader.charging_bull, npc.operation.dxun.difficulty_1.boss.the_pack_leader.charging_bull
 		npcs.put(4246176467517440L, new Npc(NpcType.boss_raid)); // Red, boss.the_pack_leader.red, npc.operation.dxun.difficulty_1.boss.the_pack_leader.red
@@ -466,13 +470,11 @@ public class Dxun extends Raid {
 
 		// ------------------ Voltinator ------------------
 
-		if (APEX_VG_PHASE_DAMAGE.equals(currentPhaseName) && Helpers.isEffectEqual(e, 4310493602775302L)) { // Blinding Spray
-			phaseTimers.put(APEX_VG_PHASE_VOLTINATOR, e.getTimestamp() + 20000); // 20 sec blinding
+		if (APEX_VG_PHASE_DAMAGE.equals(currentPhaseName) && isApply && Helpers.isEffectEqual(e, 4310755595780426L)) { // Charged Barrier
 			return APEX_VG_PHASE_VOLTINATOR;
 		}
 
-		if (APEX_VG_PHASE_VOLTINATOR.equals(currentPhaseName) && phaseTimers.get(APEX_VG_PHASE_VOLTINATOR) <= e.getTimestamp()) { // no blinding effect
-			phaseTimers.remove(APEX_VG_PHASE_VOLTINATOR);
+		if (APEX_VG_PHASE_VOLTINATOR.equals(currentPhaseName) && !isApply && Helpers.isEffectEqual(e, 4310755595780426L)) { // Charged Barrier
 			return APEX_VG_PHASE_DAMAGE;
 		}
 
@@ -542,10 +544,12 @@ public class Dxun extends Raid {
 		}
 	}
 
-//	public static class ApexVoltinatorChallenge extends CombatChallenge {
-//		public ApexVoltinatorChallenge() {
-//			super(RaidChallengeName.Voltinator, APEX_VG_PHASE_VOLTINATOR, CombatChallenge.Type.DAMAGE,
-//					Arrays.asList(new Object[]{APEX_VG_SM_8M_16M, APEX_VG_HM_8M_16M}), "target_guid IN (?, ?)");
-//		}
-//	}
+	public static class ApexVoltinatorChallenge extends CombatChallenge {
+		public ApexVoltinatorChallenge() {
+			super(RaidChallengeName.Voltinator, APEX_VG_PHASE_VOLTINATOR, CombatChallenge.Type.DAMAGE,
+					Collections.singletonMap("VoltinatorTargetGuids",
+							Arrays.asList(APEX_VG_SM_8M, APEX_VG_SM_16M, APEX_VG_HM_8M, APEX_VG_HM_16M)),
+					"target_guid IN (:VoltinatorTargetGuids) AND absorbed IS NOT NULL", true);
+		}
+	}
 }
