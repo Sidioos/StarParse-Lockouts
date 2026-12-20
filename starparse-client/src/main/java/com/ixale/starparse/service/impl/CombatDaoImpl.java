@@ -8,6 +8,7 @@ import com.ixale.starparse.domain.CombatSelection;
 import com.ixale.starparse.domain.Effect;
 import com.ixale.starparse.domain.EntityGuid;
 import com.ixale.starparse.domain.Event;
+import com.ixale.starparse.domain.RaidChallengeName;
 import com.ixale.starparse.domain.stats.AbsorptionStats;
 import com.ixale.starparse.domain.stats.ChallengeStats;
 import com.ixale.starparse.domain.stats.CombatMitigationStats;
@@ -36,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1505,7 +1507,7 @@ public class CombatDaoImpl extends H2Dao implements CombatDao {
 		args.put("tickTo", combatSel != null && combatSel.getTickTo() != null ? combatSel.getTickTo() : Integer.MAX_VALUE);
 		args.put("phaseNames", new ArrayList<>(phasesToChallenges.keySet()));
 
-		return getJdbcTemplate().query(SQL_GET_COMBAT_CHALLENGES,
+		final List<ChallengeStats> challengeStats = getJdbcTemplate().query(SQL_GET_COMBAT_CHALLENGES,
 				args,
 				new RowMapper<ChallengeStats>() {
 					Long tickFrom, tickTo;
@@ -1578,6 +1580,20 @@ public class CombatDaoImpl extends H2Dao implements CombatDao {
 						}
 					}
 				});
+		if (challengeStats == null || challengeStats.size() <= 1) {
+			return challengeStats;
+		}
+		final Map<RaidChallengeName, ChallengeStats> latestStats = new LinkedHashMap<>();
+		for (final ChallengeStats stats : challengeStats) {
+			if (stats == null) {
+				continue;
+			}
+			final ChallengeStats current = latestStats.get(stats.getChallengeName());
+			if (current == null || stats.getTickFrom() >= current.getTickFrom()) {
+				latestStats.put(stats.getChallengeName(), stats);
+			}
+		}
+		return new ArrayList<>(latestStats.values());
 	}
 
 	@Override
