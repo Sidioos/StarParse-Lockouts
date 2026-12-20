@@ -107,7 +107,7 @@ public class Parser {
 	private final static String BASE = "^\\[" + TIMESTAMP + "] \\[" + SOURCE + "(\\|\\(" + SOURCE_V + "\\)\\|\\(" + SOURCE_HP + "\\))?] " + "\\[" + TARGET + "(\\|\\(" + TARGET_V + "\\)\\|\\(" + TARGET_HP + "\\))?] " + "\\[" + ABILITY + "] \\[(" + ACTION;
 
 	private final static Pattern v7DisciplinePattern = Pattern.compile(BASE
-			+ ": (?<AdvancedClass>[^{]*) \\{(?<AdvancedClassGuid>\\d*)}/(?<Discipline>[^{]*) \\{(?<DisciplineGuid>\\d*)})]");
+			+ ": (?<AdvancedClass>[^{]*) \\{(?<AdvancedClassGuid>\\d*)}/(?<Discipline>[^{]*) \\{(?<DisciplineGuid>\\d*)})](?: \\(\\d+\\))?");
 
 	private final static Pattern v7ZonePattern = Pattern.compile(BASE
 			+ ": (?<InstanceName>[^{]*) \\{(?<InstanceGuid>\\d*)}( (?<InstanceType>[^{]+) \\{(?<InstanceTypeGuid>\\d*)})?]"
@@ -477,7 +477,7 @@ public class Parser {
 				combatPattern = null;
 				zonePattern = v7ZonePattern;
 				disciplinePattern = v7DisciplinePattern;
-				ignorePattern = null;
+				ignorePattern = Pattern.compile("^.*\\[Average durability\\] \\([-0-9.]+\\)$");
 				isEffectiveLogged = true;
 				gsfPattern = v7GsfPattern;
 

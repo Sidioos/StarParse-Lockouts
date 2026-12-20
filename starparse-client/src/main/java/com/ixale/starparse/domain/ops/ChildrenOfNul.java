@@ -19,7 +19,9 @@ public class ChildrenOfNul extends Raid {
 			FORCE_EXPERIMENT_V0R = 4932512241418240L,
 			DARK_CHILD_OF_NUL = 4946333446176768L,
 			LIGHT_CHILD_OF_NUL = 4946329151209472L,
-			VUNSILLA_AKOSSA = 4946380690817024L;
+			VUNSILLA_AKOSSA = 4946380690817024L,
+			CALIBRATION_PROTECTION_DROID_1 = 4946402165653504L,
+			CALIBRATION_PROTECTION_DROID_2 = 4946410755588096L;
 
 	public ChildrenOfNul() {
 		super("Children of Nul");
@@ -57,8 +59,8 @@ public class ChildrenOfNul extends Raid {
 		npcs.put(DARK_CHILD_OF_NUL, new Npc(NpcType.boss_raid));
 		npcs.put(LIGHT_CHILD_OF_NUL, new Npc(NpcType.boss_raid));
 		npcs.put(VUNSILLA_AKOSSA, new Npc(NpcType.boss_raid));
-		// Last Daughter appears during the Engine Antechamber encounter but does
-		// not trigger the encounter itself.
-		npcs.put(4946831662383104L, new Npc(NpcType.boss_1));
+		// Calibration Protection Droids appear during the Vunsilla Akossa encounter.
+		npcs.put(CALIBRATION_PROTECTION_DROID_1, new Npc(NpcType.boss_1));
+		npcs.put(CALIBRATION_PROTECTION_DROID_2, new Npc(NpcType.boss_1));
 	}
 }
