@@ -7,6 +7,7 @@ import com.ixale.starparse.domain.CharacterDiscipline;
 import com.ixale.starparse.domain.CharacterRole;
 import com.ixale.starparse.domain.Combat;
 import com.ixale.starparse.domain.CombatInfo;
+import com.ixale.starparse.domain.CombatActorState;
 import com.ixale.starparse.domain.CombatLog;
 import com.ixale.starparse.domain.Effect;
 import com.ixale.starparse.domain.EffectKey;
@@ -33,6 +34,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -83,6 +85,13 @@ public class Parser {
 	private long izaxShieldMaxHp, izaxShieldCurrentHp;
 	private Long izaxShieldTargetGuid;
 	private Actor izaxShieldActor;
+	private long izaxShieldObservedAbsorbed;
+	private boolean izaxShieldBroken;
+	private boolean izaxShieldCalibrationPending;
+	private long izaxShieldPendingAbsorbed;
+	private long izaxShieldRemoveTimestamp;
+	private long izaxShieldApplyTimestamp;
+	private String izaxShieldCacheKey;
 
 	private final static Pattern filePattern = Pattern
 			.compile("^combat_(?<Year>\\d{4})-(?<Month>\\d{2})-(?<Day>\\d{2})_(?<HH>\\d{2})_\\d{2}_\\d{2}_\\d{6}\\.txt$");
@@ -812,36 +821,103 @@ public class Parser {
 
 	private void processEventIzaxShield(final Event e) {
 		if (izaxShieldCombatId != combat.getCombatId()) {
+			finalizeIzaxShieldCalibration();
 			izaxShieldCombatId = combat.getCombatId();
 			izaxShieldActive = false;
 			izaxShieldCurrentHp = 0;
 			izaxShieldTargetGuid = null;
 			izaxShieldActor = new Actor("Izax Shield", Actor.Type.NPC, Iokath.IZAX_DAMAGED_DEFLECTOR_SHIELD, 0L);
+			izaxShieldObservedAbsorbed = 0;
+			izaxShieldBroken = false;
+			izaxShieldCalibrationPending = false;
+			izaxShieldPendingAbsorbed = 0;
+			izaxShieldRemoveTimestamp = 0;
+			izaxShieldApplyTimestamp = 0;
+			izaxShieldCacheKey = null;
+		}
+		if (izaxShieldCalibrationPending && e.getTimestamp() - izaxShieldRemoveTimestamp > 5000) {
+			finalizeIzaxShieldCalibration();
+		}
+
+		if (izaxShieldActive
+				&& ((isActionApply(e) && isEffectEqual(e, Iokath.IZAX_SHAKEN))
+				|| (isActionRemove(e) && isEffectEqual(e, Iokath.IZAX_UNSHAKEN)))) {
+			izaxShieldBroken = true;
 		}
 
 		if (isEffectEqual(e, Iokath.IZAX_DAMAGED_DEFLECTOR_SHIELD)) {
 			if (isActionApply(e)) {
-				izaxShieldMaxHp = Iokath.getIzaxShieldMaxHp(combat.getBoss().getMode(), combat.getBoss().getSize(), context.getVersion());
+				finalizeIzaxShieldCalibration();
+				final RaidBoss boss = combat.getBoss();
+				final long bossMaxHp = getActorMaxHp(e.getTarget() != null ? e.getTarget().getGuid() : null);
+				izaxShieldCacheKey = Iokath.getIzaxShieldCalibrationKey(boss.getMode(), boss.getSize(), context.getVersion(), bossMaxHp);
+				izaxShieldMaxHp = Iokath.getIzaxShieldMaxHp(boss.getMode(), boss.getSize(), context.getVersion(), bossMaxHp);
 				izaxShieldCurrentHp = izaxShieldMaxHp;
 				izaxShieldTargetGuid = e.getTarget() != null ? e.getTarget().getGuid() : null;
+				izaxShieldObservedAbsorbed = 0;
+				izaxShieldBroken = false;
+				izaxShieldCalibrationPending = false;
+				izaxShieldPendingAbsorbed = 0;
+				izaxShieldApplyTimestamp = e.getTimestamp();
 				izaxShieldActive = true;
 				updateIzaxShieldState(e);
 			} else if (isActionRemove(e)) {
 				izaxShieldActive = false;
 				izaxShieldCurrentHp = 0;
 				updateIzaxShieldState(e);
+				if (izaxShieldBroken && izaxShieldObservedAbsorbed > 0
+						&& e.getTimestamp() - izaxShieldApplyTimestamp <= 30000) {
+					izaxShieldCalibrationPending = true;
+					izaxShieldPendingAbsorbed = izaxShieldObservedAbsorbed;
+					izaxShieldRemoveTimestamp = e.getTimestamp();
+				}
 			}
 			return;
 		}
 
-		if (!izaxShieldActive || !isEffectDamage(e) || e.getAbsorbed() == null || e.getAbsorbed() <= 0) {
+		if (!isEffectDamage(e) || e.getAbsorbed() == null || e.getAbsorbed() <= 0) {
 			return;
 		}
 		if (e.getTarget() == null || !Objects.equals(e.getTarget().getGuid(), izaxShieldTargetGuid)) {
 			return;
 		}
-		izaxShieldCurrentHp = Math.max(0, izaxShieldCurrentHp - e.getAbsorbed());
-		updateIzaxShieldState(e);
+		if (izaxShieldActive) {
+			izaxShieldObservedAbsorbed += e.getAbsorbed();
+			izaxShieldCurrentHp = Math.max(0, izaxShieldCurrentHp - e.getAbsorbed());
+			updateIzaxShieldState(e);
+		} else if (izaxShieldCalibrationPending) {
+			if (e.getTimestamp() - izaxShieldRemoveTimestamp <= 5000) {
+				izaxShieldPendingAbsorbed += e.getAbsorbed();
+			} else {
+				finalizeIzaxShieldCalibration();
+			}
+		}
+	}
+
+	private void finalizeIzaxShieldCalibration() {
+		if (!izaxShieldCalibrationPending) {
+			return;
+		}
+		if (izaxShieldCacheKey != null && izaxShieldPendingAbsorbed > 0) {
+			Iokath.addIzaxShieldSample(izaxShieldCacheKey, izaxShieldPendingAbsorbed);
+		}
+		izaxShieldCalibrationPending = false;
+		izaxShieldPendingAbsorbed = 0;
+	}
+
+	private long getActorMaxHp(final Long guid) {
+		if (guid == null) {
+			return 0;
+		}
+		final Collection<CombatActorState> states = context.getCombatActorStates(combat);
+		if (states != null) {
+			for (final CombatActorState state : states) {
+				if (state.getActor() != null && Objects.equals(state.getActor().getGuid(), guid) && state.getMaxHp() != null) {
+					return state.getMaxHp();
+				}
+			}
+		}
+		return 0;
 	}
 
 	private void updateIzaxShieldState(final Event e) {

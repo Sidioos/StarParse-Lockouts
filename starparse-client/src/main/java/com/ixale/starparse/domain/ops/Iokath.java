@@ -10,6 +10,18 @@ import com.ixale.starparse.parser.Helpers;
 import com.ixale.starparse.timer.BaseTimer;
 import com.ixale.starparse.timer.TimerManager;
 
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class Iokath extends Raid {
 
 	private static final long TYTH_SM_8M = 4078427929837568L,
@@ -42,7 +54,16 @@ public class Iokath extends Raid {
 			IZAX_HM_16M = 4163137569816576L; // Relay tower
 
 	public static final long IZAX_DAMAGED_DEFLECTOR_SHIELD = 4162922821451776L;
+	public static final long IZAX_SHAKEN = 4169996632588556L;
+	public static final long IZAX_UNSHAKEN = 4169996632588552L;
 	private static final Raid.Npc IZAX_SHIELD_NPC = new Raid.Npc(NpcType.boss_4, "Izax Shield", 0.0);
+	private static final Map<String, Long> IZAX_SHIELD_MAX_HP_CACHE = new ConcurrentHashMap<>();
+	private static final Map<String, List<Long>> IZAX_SHIELD_SAMPLES = new ConcurrentHashMap<>();
+	private static final Path IZAX_SHIELD_CACHE_FILE = Paths.get(System.getProperty("user.home"), ".starparse-shield-calibration.properties");
+
+	static {
+		loadIzaxShieldCalibration();
+	}
 
 	public Iokath() {
 		super("Gods of the Machine");
@@ -220,6 +241,82 @@ public class Iokath extends Raid {
 		}
 		final long standardHealth = (version != null && version.startsWith("8")) ? 1350180L : 711400L;
 		return Math.round(coefficient * standardHealth);
+	}
+
+	public static String getIzaxShieldCalibrationKey(final Raid.Mode mode, final Raid.Size size, final String version, final long bossMaxHp) {
+		return (version == null ? "" : version) + "|" + mode + "|" + size + "|" + bossMaxHp;
+	}
+
+	public static long getIzaxShieldMaxHp(final Raid.Mode mode, final Raid.Size size, final String version, final long bossMaxHp) {
+		final Long calibrated = IZAX_SHIELD_MAX_HP_CACHE.get(getIzaxShieldCalibrationKey(mode, size, version, bossMaxHp));
+		return calibrated != null && calibrated > 0 ? calibrated : getIzaxShieldMaxHp(mode, size, version);
+	}
+
+	public static synchronized void addIzaxShieldSample(final String key, final long observedMaxHp) {
+		if (key == null || observedMaxHp <= 0) {
+			return;
+		}
+		final List<Long> samples = IZAX_SHIELD_SAMPLES.computeIfAbsent(key, k -> new ArrayList<>());
+		samples.add(observedMaxHp);
+		while (samples.size() > 9) {
+			samples.remove(0);
+		}
+		final List<Long> sorted = new ArrayList<>(samples);
+		Collections.sort(sorted);
+		IZAX_SHIELD_MAX_HP_CACHE.put(key, sorted.get(sorted.size() / 2));
+		persistIzaxShieldCalibration();
+	}
+
+	private static void loadIzaxShieldCalibration() {
+		if (!Files.isRegularFile(IZAX_SHIELD_CACHE_FILE)) {
+			return;
+		}
+		try (InputStream in = Files.newInputStream(IZAX_SHIELD_CACHE_FILE)) {
+			final Properties properties = new Properties();
+			properties.load(in);
+			for (final String key : properties.stringPropertyNames()) {
+				final List<Long> samples = new ArrayList<>();
+				for (final String part : properties.getProperty(key, "").split(",")) {
+					try {
+						final long value = Long.parseLong(part.trim());
+						if (value > 0) {
+							samples.add(value);
+						}
+					} catch (NumberFormatException ignored) {
+						// ignore malformed samples
+					}
+				}
+				if (!samples.isEmpty()) {
+					IZAX_SHIELD_SAMPLES.put(key, samples);
+					final List<Long> sorted = new ArrayList<>(samples);
+					Collections.sort(sorted);
+					IZAX_SHIELD_MAX_HP_CACHE.put(key, sorted.get(sorted.size() / 2));
+				}
+			}
+		} catch (Exception ignored) {
+			// calibration cache is optional
+		}
+	}
+
+	private static synchronized void persistIzaxShieldCalibration() {
+		try {
+			final Properties properties = new Properties();
+			for (final Map.Entry<String, List<Long>> entry : IZAX_SHIELD_SAMPLES.entrySet()) {
+				final StringBuilder value = new StringBuilder();
+				for (final Long sample : entry.getValue()) {
+					if (value.length() > 0) {
+						value.append(',');
+					}
+					value.append(sample);
+				}
+				properties.setProperty(entry.getKey(), value.toString());
+			}
+			try (OutputStream out = Files.newOutputStream(IZAX_SHIELD_CACHE_FILE)) {
+				properties.store(out, "StarParse calibrated Izax shield maximum HP");
+			}
+		} catch (Exception ignored) {
+			// calibration caching is best-effort
+		}
 	}
 
 	public static Raid.Npc getIzaxShieldNpc() {
