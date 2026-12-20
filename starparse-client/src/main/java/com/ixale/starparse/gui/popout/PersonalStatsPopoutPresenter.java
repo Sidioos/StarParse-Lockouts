@@ -137,7 +137,7 @@ public class PersonalStatsPopoutPresenter extends BasePopoutPresenter {
 		apm.setText(Format.formatFloat(stats.getApm()));
 		time.setText(Format.formatTime(stats.getTick()));
 
-		dps.setText(Format.formatAdaptive(stats.getDps()));
+		dps.setText(Format.formatDps(stats.getDps()));
 		damage.setText(Format.formatMillions(stats.getDamage()));
 
 		hps.setText(Format.formatAdaptive(stats.getHps()));
@@ -164,7 +164,7 @@ public class PersonalStatsPopoutPresenter extends BasePopoutPresenter {
 		apm2.setText(Format.formatFloat(stats.getApm()));
 		time2.setText(Format.formatTime(stats.getTick()));
 
-		dps2.setText(Format.formatAdaptive(stats.getDps()));
+		dps2.setText(Format.formatDps(stats.getDps()));
 		damage2.setText(Format.formatAdaptive(stats.getDamage()));
 
 		final DamageDealtStats dds = eventService.getDamageDealtStatsSimple(combat, context.getCombatSelection(), context.getSelectedPlayer()).get(0);
@@ -336,7 +336,7 @@ public class PersonalStatsPopoutPresenter extends BasePopoutPresenter {
 		case DAMAGE:
 		default:
 			total.setText(Format.formatThousands(challengeStats.getDamage()));
-			ps.setText(Format.formatAdaptive(challengeStats.getDps()));
+			ps.setText(Format.formatDps(challengeStats.getDps()));
 			break;
 		}
 	}

@@ -113,6 +113,16 @@ public class Format {
 		return formatAdaptive(number, true);
 	}
 
+	public static String formatDps(final Integer number) {
+		if (number == null) {
+			return "";
+		}
+		if (Math.abs(number) >= 10000) {
+			return (number / 1000) + "k/s";
+		}
+		return formatAdaptive(number);
+	}
+
 	public static String formatMillions(final Integer number) {
 		if (number >= 10000000 || number <= -10000000) {
 			return integerFormat.format(number / 1000000.0) + " M";

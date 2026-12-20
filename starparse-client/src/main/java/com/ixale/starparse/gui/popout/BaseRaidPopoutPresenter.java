@@ -97,7 +97,7 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 
 		if (!sets.get(setKey).items.containsKey(getItemKey(message))) {
 
-			pane = createNode(barColors.get(setKey), getTitle(message), getValueTotal(message), getValuePerSecond(message));
+			pane = createNode(setKey, barColors.get(setKey), getTitle(message), getValueTotal(message), getValuePerSecond(message));
 
 			sets.get(setKey).items.put(getItemKey(message), pane);
 
@@ -136,7 +136,9 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 		}
 
 		final List<AnchorPane> items = new ArrayList<>();
-		for (final Set set: sets.values()) {
+		for (final Map.Entry<ValueType, Set> entry: sets.entrySet()) {
+			final ValueType setKey = entry.getKey();
+			final Set set = entry.getValue();
 			final List<AnchorPane> list = new LinkedList<>(set.items.values());
 
 			list.sort(itemsComparator);
@@ -147,7 +149,7 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 							* (getValueTotal(pane) * 1.0 / set.maxValueTotal));
 				}
 				((Label) pane.getChildren().get(3)).setText(Format.formatThousands(getValueTotal(pane)));
-				((Label) pane.getChildren().get(4)).setText(Format.formatAdaptive(getValuePerSecond(pane)));
+				((Label) pane.getChildren().get(4)).setText(formatValuePerSecond(setKey, getValuePerSecond(pane)));
 
 				items.add(pane);
 
@@ -156,7 +158,7 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 				}
 			}
 
-			createOrUpdateTotalNode(set, items);
+			createOrUpdateTotalNode(setKey, set, items);
 		}
 
 		statsGrid.getChildren().setAll(items);
@@ -185,23 +187,23 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 		return false;
 	}
 
-	protected void createOrUpdateTotalNode(final Set set, final List<AnchorPane> items) {
+	protected void createOrUpdateTotalNode(final ValueType setKey, final Set set, final List<AnchorPane> items) {
 
 		if (set.totalPane == null) {
 			if (!needsTotalNode(set)) {
 				return;
 			}
-			set.totalPane = createNode(backgroundColor, "", set.sumValueTotal, set.sumValuePerSecond);
+			set.totalPane = createNode(setKey, backgroundColor, "", set.sumValueTotal, set.sumValuePerSecond);
 
 		} else {
 			((Label) set.totalPane.getChildren().get(3)).setText(Format.formatThousands(set.sumValueTotal));
-			((Label) set.totalPane.getChildren().get(4)).setText(Format.formatAdaptive(set.sumValuePerSecond));
+			((Label) set.totalPane.getChildren().get(4)).setText(formatValuePerSecond(setKey, set.sumValuePerSecond));
 		}
 
 		items.add(set.totalPane);
 	}
 
-	protected AnchorPane createNode(final Color fillColor, final String valueTitle, final Integer valueTotal,
+	protected AnchorPane createNode(final ValueType setKey, final Color fillColor, final String valueTitle, final Integer valueTotal,
 		final Integer valuePerSecond) {
 
 		final AnchorPane pane = new AnchorPane();
@@ -231,7 +233,7 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 		AnchorPane.setRightAnchor(total, (double) LABEL_WIDTH);
 		AnchorPane.setBottomAnchor(total, 0d);
 
-		final Label ps = new Label(Format.formatAdaptive(valuePerSecond));
+		final Label ps = new Label(formatValuePerSecond(setKey, valuePerSecond));
 		ps.setTextFill(this.textColor);
 		ps.setAlignment(Pos.CENTER_RIGHT);
 
@@ -290,6 +292,10 @@ abstract public class BaseRaidPopoutPresenter extends BasePopoutPresenter implem
 				((Label) set.totalPane.getChildren().get(4)).setTextFill(this.textColor);
 			}
 		}
+	}
+
+	protected String formatValuePerSecond(final ValueType setKey, final Integer value) {
+		return ValueType.DAMAGE.equals(setKey) ? Format.formatDps(value) : Format.formatAdaptive(value);
 	}
 
 	abstract protected ValueType getSetKey(final RaidCombatMessage message);
