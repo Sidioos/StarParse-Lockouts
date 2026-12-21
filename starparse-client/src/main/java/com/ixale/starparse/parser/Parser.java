@@ -850,8 +850,8 @@ public class Parser {
 				finalizeIzaxShieldCalibration();
 				final RaidBoss boss = combat.getBoss();
 				final long bossMaxHp = getActorMaxHp(e.getTarget() != null ? e.getTarget().getGuid() : null);
-				izaxShieldCacheKey = Iokath.getIzaxShieldCalibrationKey(boss.getMode(), boss.getSize(), context.getVersion(), bossMaxHp);
-				izaxShieldMaxHp = Iokath.getIzaxShieldMaxHp(boss.getMode(), boss.getSize(), context.getVersion(), bossMaxHp);
+				izaxShieldCacheKey = Iokath.getIzaxShieldCalibrationKey(boss.getMode(), boss.getSize(), context.getVersion(), bossMaxHp, context.getServerId());
+				izaxShieldMaxHp = Iokath.getIzaxShieldMaxHp(boss.getMode(), boss.getSize(), context.getVersion(), bossMaxHp, context.getServerId());
 				izaxShieldCurrentHp = izaxShieldMaxHp;
 				izaxShieldTargetGuid = e.getTarget() != null ? e.getTarget().getGuid() : null;
 				izaxShieldObservedAbsorbed = 0;

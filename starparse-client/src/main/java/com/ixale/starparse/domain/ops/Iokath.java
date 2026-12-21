@@ -243,12 +243,16 @@ public class Iokath extends Raid {
 		return Math.round(coefficient * standardHealth);
 	}
 
-	public static String getIzaxShieldCalibrationKey(final Raid.Mode mode, final Raid.Size size, final String version, final long bossMaxHp) {
-		return (version == null ? "" : version) + "|" + mode + "|" + size + "|" + bossMaxHp;
+	public static String getCalibrationScope(final String serverId) {
+		return "he1".equalsIgnoreCase(serverId) ? "classic-he1" : "live";
 	}
 
-	public static long getIzaxShieldMaxHp(final Raid.Mode mode, final Raid.Size size, final String version, final long bossMaxHp) {
-		final Long calibrated = IZAX_SHIELD_MAX_HP_CACHE.get(getIzaxShieldCalibrationKey(mode, size, version, bossMaxHp));
+	public static String getIzaxShieldCalibrationKey(final Raid.Mode mode, final Raid.Size size, final String version, final long bossMaxHp, final String serverId) {
+		return getCalibrationScope(serverId) + "|" + (version == null ? "" : version) + "|" + mode + "|" + size + "|" + bossMaxHp;
+	}
+
+	public static long getIzaxShieldMaxHp(final Raid.Mode mode, final Raid.Size size, final String version, final long bossMaxHp, final String serverId) {
+		final Long calibrated = IZAX_SHIELD_MAX_HP_CACHE.get(getIzaxShieldCalibrationKey(mode, size, version, bossMaxHp, serverId));
 		return calibrated != null && calibrated > 0 ? calibrated : getIzaxShieldMaxHp(mode, size, version);
 	}
 
