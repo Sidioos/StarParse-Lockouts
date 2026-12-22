@@ -68,7 +68,7 @@ public class TableResizer implements Callback<ResizeFeatures, Boolean> {
 		}
 
 		for (int j = 0; j < resizedCols.length; j++) {
-			resizedCols[j].setPrefWidth(Math.round(tv.widthProperty().getValue() - columnWidths - 16) * visibleRatios[j]);
+			resizedCols[j].setPrefWidth(Math.max(resizedCols[j].getMinWidth(), Math.round(tv.widthProperty().getValue() - columnWidths - 16) * visibleRatios[j]));
 		}
 
 		return true;
