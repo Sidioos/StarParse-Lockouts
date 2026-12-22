@@ -1275,7 +1275,7 @@ public class SettingsDialogPresenter extends BaseDialogPresenter {
 			loadPopoutCurrent("Raid Damage", raidDamageOpacitySlider, raidDamageOpacityText, raidDamageBars, null, null);
 			loadPopoutCurrent("Raid Healing", raidHealingOpacitySlider, raidHealingOpacityText, raidHealingBars, raidHealingModes, raidHealingMode);
 			loadPopoutCurrent("Raid Threat", raidThreatOpacitySlider, raidThreatOpacityText, raidThreatBars, null, null);
-			loadPopoutCurrent("Raid Boss", raidBossOpacitySlider, raidBossOpacityText, raidBossBars, null, null);
+			loadPopoutCurrent("RaidBoss", raidBossOpacitySlider, raidBossOpacityText, raidBossBars, null, null);
 			loadPopoutCurrent("Raid Challenges", raidChallengesOpacitySlider, raidChallengesOpacityText, raidChallengesBars, null, null);
 			loadPopoutCurrent("Timers", timersOpacitySlider, timersOpacityText, timersBars, null, null);
 			loadPopoutCurrent("Personal", personalOpacitySlider, personalOpacityText, personalBars, personalModes, personalMode);
@@ -1379,7 +1379,7 @@ public class SettingsDialogPresenter extends BaseDialogPresenter {
 			savePopoutCurrent("Raid Damage", raidDamageOpacitySlider.getValue() / 100, raidDamageBars.isSelected());
 			savePopoutCurrent("Raid Healing", raidHealingOpacitySlider.getValue() / 100, raidHealingBars.isSelected());
 			savePopoutCurrent("Raid Threat", raidThreatOpacitySlider.getValue() / 100, raidThreatBars.isSelected());
-			savePopoutCurrent("Raid Boss", raidBossOpacitySlider.getValue() / 100, raidBossBars.isSelected());
+			savePopoutCurrent("RaidBoss", raidBossOpacitySlider.getValue() / 100, raidBossBars.isSelected());
 			savePopoutCurrent("Raid Challenges", raidChallengesOpacitySlider.getValue() / 100, raidChallengesBars.isSelected());
 			savePopoutCurrent("Timers", timersOpacitySlider.getValue() / 100, timersBars.isSelected());
 			savePopoutCurrent("Personal", personalOpacitySlider.getValue() / 100, personalBars.isSelected());
