@@ -283,6 +283,7 @@ public class Parser {
 	}
 
 	private final HashMap<Actor, ActorState> actorStates = new HashMap<>();
+	private final HashMap<Actor, Integer> actorMaxHp = new HashMap<>();
 	private Entity pendingHealAbility = null;
 	private int hotCount = 0, hotTotal = 0, hotAverage = 0;
 
@@ -332,6 +333,7 @@ public class Parser {
 		phases.clear();
 
 		actorStates.clear();
+		actorMaxHp.clear();
 
 //		combatTotalThreat = 0;
 //		isDualWield = false;
@@ -521,11 +523,30 @@ public class Parser {
 						final Actor a = getSourceActor(baseMatcher, timestamp, null);
 						final CharacterDiscipline newDiscipline = CharacterDiscipline.fromGuid(baseMatcher.group("DisciplineGuid"));
 						final String gearRatingString = baseMatcher.group("GearRating");
-						if (gearRatingString != null && !gearRatingString.isEmpty()) {
+						final String maxHpString = baseMatcher.group("SourceMaxHp");
+						Integer newMaxHp = null;
+						if (maxHpString != null && !maxHpString.isEmpty()) {
 							try {
-								a.setGearRating(Integer.valueOf(gearRatingString));
+								newMaxHp = Integer.valueOf(maxHpString);
 							} catch (NumberFormatException ignored) {
 							}
+						}
+						if (gearRatingString != null && !gearRatingString.isEmpty()) {
+							try {
+								final Integer newGearRating = Integer.valueOf(gearRatingString);
+								final Integer previousMaxHp = actorMaxHp.get(a);
+								final Integer previousGearRating = a.getGearRating();
+								// A rating-only log glitch can emit a new rating while the character's max HP
+								// is unchanged; only accept a gear rating change when max HP also changed.
+								if (previousGearRating == null || previousGearRating.equals(newGearRating)
+										|| previousMaxHp == null || newMaxHp == null || !previousMaxHp.equals(newMaxHp)) {
+									a.setGearRating(newGearRating);
+								}
+							} catch (NumberFormatException ignored) {
+							}
+						}
+						if (newMaxHp != null) {
+							actorMaxHp.put(a, newMaxHp);
 						}
 						if (newDiscipline != null) {
 							if (!Objects.equals(newDiscipline, a.getDiscipline())) {
@@ -612,6 +633,11 @@ public class Parser {
 			} else {
 				e.setTarget(context.getActor("Unknown", Actor.Type.NPC));
 			}
+		}
+
+		updateActorMaxHp(e.getSource(), baseMatcher.group("SourceMaxHp"));
+		if (!Objects.equals(e.getSource(), e.getTarget())) {
+			updateActorMaxHp(e.getTarget(), baseMatcher.group("TargetMaxHp"));
 		}
 
 		// capture player health on revive lines (used to tell in-combat rezzes from out-of-combat respawns)
@@ -910,6 +936,19 @@ public class Parser {
 		}
 		izaxShieldCalibrationPending = false;
 		izaxShieldPendingAbsorbed = 0;
+	}
+
+	private void updateActorMaxHp(final Actor actor, final String maxHpString) {
+		if (actor == null || maxHpString == null || maxHpString.isEmpty()) {
+			return;
+		}
+		try {
+			final Integer maxHp = Integer.valueOf(maxHpString);
+			if (maxHp > 0) {
+				actorMaxHp.put(actor, maxHp);
+			}
+		} catch (NumberFormatException ignored) {
+		}
 	}
 
 	private long getActorMaxHp(final Long guid) {
