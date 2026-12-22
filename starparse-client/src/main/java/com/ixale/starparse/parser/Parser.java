@@ -534,19 +534,24 @@ public class Parser {
 						if (gearRatingString != null && !gearRatingString.isEmpty()) {
 							try {
 								final Integer newGearRating = Integer.valueOf(gearRatingString);
-								final Integer previousMaxHp = actorMaxHp.get(a);
 								final Integer previousGearRating = a.getGearRating();
-								// A rating-only log glitch can emit a new rating while the character's max HP
-								// is unchanged; only accept a gear rating change when max HP also changed.
-								if (previousGearRating == null || previousGearRating.equals(newGearRating)
-										|| previousMaxHp == null || newMaxHp == null || !previousMaxHp.equals(newMaxHp)) {
+								final Integer previousMaxHp = actorMaxHp.get(a);
+								if (previousGearRating == null) {
 									a.setGearRating(newGearRating);
+									if (newMaxHp != null) {
+										actorMaxHp.put(a, newMaxHp);
+									}
+								} else if (!previousGearRating.equals(newGearRating)) {
+									// Only a rating change with a changed max HP is a real gear change.
+									if (previousMaxHp == null || newMaxHp == null || !previousMaxHp.equals(newMaxHp)) {
+										a.setGearRating(newGearRating);
+										if (newMaxHp != null) {
+											actorMaxHp.put(a, newMaxHp);
+										}
+									}
 								}
 							} catch (NumberFormatException ignored) {
 							}
-						}
-						if (newMaxHp != null) {
-							actorMaxHp.put(a, newMaxHp);
 						}
 						if (newDiscipline != null) {
 							if (!Objects.equals(newDiscipline, a.getDiscipline())) {
@@ -633,11 +638,6 @@ public class Parser {
 			} else {
 				e.setTarget(context.getActor("Unknown", Actor.Type.NPC));
 			}
-		}
-
-		updateActorMaxHp(e.getSource(), baseMatcher.group("SourceMaxHp"));
-		if (!Objects.equals(e.getSource(), e.getTarget())) {
-			updateActorMaxHp(e.getTarget(), baseMatcher.group("TargetMaxHp"));
 		}
 
 		// capture player health on revive lines (used to tell in-combat rezzes from out-of-combat respawns)
@@ -936,19 +936,6 @@ public class Parser {
 		}
 		izaxShieldCalibrationPending = false;
 		izaxShieldPendingAbsorbed = 0;
-	}
-
-	private void updateActorMaxHp(final Actor actor, final String maxHpString) {
-		if (actor == null || maxHpString == null || maxHpString.isEmpty()) {
-			return;
-		}
-		try {
-			final Integer maxHp = Integer.valueOf(maxHpString);
-			if (maxHp > 0) {
-				actorMaxHp.put(actor, maxHp);
-			}
-		} catch (NumberFormatException ignored) {
-		}
 	}
 
 	private long getActorMaxHp(final Long guid) {
