@@ -116,7 +116,7 @@ public class Parser {
 	private final static String BASE = "^\\[" + TIMESTAMP + "] \\[" + SOURCE + "(\\|\\(" + SOURCE_V + "\\)\\|\\(" + SOURCE_HP + "\\))?] " + "\\[" + TARGET + "(\\|\\(" + TARGET_V + "\\)\\|\\(" + TARGET_HP + "\\))?] " + "\\[" + ABILITY + "] \\[(" + ACTION;
 
 	private final static Pattern v7DisciplinePattern = Pattern.compile(BASE
-			+ ": (?<AdvancedClass>[^{]*) \\{(?<AdvancedClassGuid>\\d*)}/(?<Discipline>[^{]*) \\{(?<DisciplineGuid>\\d*)})](?: \\(\\d+\\))?");
+			+ ": (?<AdvancedClass>[^{]*) \\{(?<AdvancedClassGuid>\\d*)}/(?<Discipline>[^{]*) \\{(?<DisciplineGuid>\\d*)})](?: \\((?<GearRating>\\d+)\\))?");
 
 	private final static Pattern v7ZonePattern = Pattern.compile(BASE
 			+ ": (?<InstanceName>[^{]*) \\{(?<InstanceGuid>\\d*)}( (?<InstanceType>[^{]+) \\{(?<InstanceTypeGuid>\\d*)})?]"
@@ -520,6 +520,13 @@ public class Parser {
 						final long timestamp = getTimestamp(baseMatcher);
 						final Actor a = getSourceActor(baseMatcher, timestamp, null);
 						final CharacterDiscipline newDiscipline = CharacterDiscipline.fromGuid(baseMatcher.group("DisciplineGuid"));
+						final String gearRatingString = baseMatcher.group("GearRating");
+						if (gearRatingString != null && !gearRatingString.isEmpty()) {
+							try {
+								a.setGearRating(Integer.valueOf(gearRatingString));
+							} catch (NumberFormatException ignored) {
+							}
+						}
 						if (newDiscipline != null) {
 							if (!Objects.equals(newDiscipline, a.getDiscipline())) {
 								if (logger.isDebugEnabled()) {

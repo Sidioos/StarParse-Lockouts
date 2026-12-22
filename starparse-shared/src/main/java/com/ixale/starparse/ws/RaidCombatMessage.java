@@ -32,6 +32,7 @@ public class RaidCombatMessage extends BaseMessage {
 	long timestamp;
 
 	CharacterDiscipline discipline;
+	Integer gearRating;
 
 	Event.Type exitEvent;
 
@@ -46,7 +47,8 @@ public class RaidCombatMessage extends BaseMessage {
 		final List<ChallengeStats> challengeStats,
 		final List<CombatEventStats> combatEventStats,
 		final long timestamp,
-		final CharacterDiscipline discipline, 
+		final CharacterDiscipline discipline,
+		final Integer gearRating,
 		final Event.Type exitEvent) {
 
 		this.characterName = characterName;
@@ -61,6 +63,7 @@ public class RaidCombatMessage extends BaseMessage {
 		this.combatEventStats = combatEventStats;
 		this.timestamp = timestamp;
 		this.discipline = discipline;
+		this.gearRating = gearRating;
 		this.exitEvent = exitEvent;
 	}
 
@@ -110,6 +113,10 @@ public class RaidCombatMessage extends BaseMessage {
 
 	public CharacterDiscipline getDiscipline() {
 		return discipline;
+	}
+
+	public Integer getGearRating() {
+		return gearRating;
 	}
 
 	public Event.Type getExitEvent() {

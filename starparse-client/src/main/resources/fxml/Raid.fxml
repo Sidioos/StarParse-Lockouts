@@ -82,6 +82,7 @@
           <TableView fx:id="raidTable" focusTraversable="false" minHeight="200.0" prefHeight="-1.0" prefWidth="-1.0" tableMenuButtonVisible="false" visible="false" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
             <columns>
               <TableColumn fx:id="nameCol" editable="false" minWidth="55.0" prefWidth="55.0" resizable="false" text="Name" />
+              <TableColumn fx:id="gearRatingCol" editable="false" maxWidth="42.0" minWidth="38.0" prefWidth="40.0" resizable="false" text="Gear" />
               <TableColumn editable="false" resizable="false" text="Damage Dealt">
                 <columns>
                   <TableColumn fx:id="damageCol" editable="false" maxWidth="60.0" minWidth="45.0" prefWidth="60.0" resizable="false" text="Total" />

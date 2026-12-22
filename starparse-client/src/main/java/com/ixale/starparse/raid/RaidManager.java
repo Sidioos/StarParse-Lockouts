@@ -307,6 +307,16 @@ public class RaidManager {
 			final List<ChallengeStats> challengeStats,
 			final List<CombatEventStats> combatEventStats,
 			final String playerName) {
+		return sendCombatUpdate(combat, combatStats, absorptionStats, challengeStats, combatEventStats, playerName, null);
+	}
+
+	public RaidCombatMessage sendCombatUpdate(final Combat combat,
+			final CombatStats combatStats,
+			final List<AbsorptionStats> absorptionStats,
+			final List<ChallengeStats> challengeStats,
+			final List<CombatEventStats> combatEventStats,
+			final String playerName,
+			final Integer gearRating) {
 
 //		if (isEnabled()) {
 //			// should not happen
@@ -327,7 +337,7 @@ public class RaidManager {
 			lastCombatRunning = combat.isRunning();
 		}
 
-		return updateCombat(combat, playerName, combatStats, absorptionStats, challengeStats, combatEventStats, isFakeRaider);
+		return updateCombat(combat, playerName, combatStats, absorptionStats, challengeStats, combatEventStats, isFakeRaider, gearRating);
 	}
 
 	private RaidCombatMessage updateCombat(final Combat combat, final String characterName,
@@ -335,7 +345,8 @@ public class RaidManager {
 			final List<AbsorptionStats> absorptionStats,
 			final List<ChallengeStats> challengeStats,
 			final List<CombatEventStats> combatEventStats,
-			final boolean isFakeRaider) {
+			final boolean isFakeRaider,
+			final Integer gearRating) {
 
 		if (challengeStats != null && !challengeStats.isEmpty()) {
 			// discard challenges with no value
@@ -369,6 +380,7 @@ public class RaidManager {
 				combatStats, absorptionStats, challengeStats, combatEventStats2,
 				timestamp, // last event timestamp
 				combatStats.getDiscipline(),
+				gearRating,
 				exitEvent);
 
 		if (!isFakeRaider && isRunning()) {

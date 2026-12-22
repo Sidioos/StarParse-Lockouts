@@ -685,8 +685,9 @@ public class MainPresenter implements Initializable {
 									context.getCombatEvents(lastCombat.getCombatId(), playerName),
 									currentCombatLog.getCharacterName().equals(playerName)
 											? playerName
-											: Format.formatFakePlayerName(playerName)
-							));
+											: Format.formatFakePlayerName(playerName),
+									player.getGearRating()
+									));
 
 						} catch (Exception e) {
 							logger.error("Update Raid Combat Stats failed for [" + playerName + "]", e);
@@ -898,7 +899,8 @@ public class MainPresenter implements Initializable {
 							eventService.getAbsorptionStats(lastCombat, null, currentCombatLog.getCharacterName()),
 							eventService.getCombatChallengeStats(lastCombat, null, currentCombatLog.getCharacterName()),
 							context.getCombatEvents(lastCombat.getCombatId(), currentCombatLog.getCharacterName()),
-							currentCombatLog.getCharacterName()));
+							currentCombatLog.getCharacterName(),
+							context.getGearRating(currentCombatLog.getCharacterName())));
 
 				}
 			} catch (Exception e) {

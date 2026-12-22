@@ -21,7 +21,8 @@ public class RaidItem extends BaseStatsItem {
 		pctEffective = new SimpleIntegerProperty(),
 		shielding = new SimpleIntegerProperty(),
 		sps = new SimpleIntegerProperty(),
-		rank = new SimpleIntegerProperty();
+		rank = new SimpleIntegerProperty(),
+		gearRating = new SimpleIntegerProperty();
 
 	private RaidCombatMessage message;
 
@@ -96,6 +97,10 @@ public class RaidItem extends BaseStatsItem {
 		return rank.get();
 	}
 
+	public Integer getGearRating() {
+		return gearRating.get();
+	}
+
 	@Override
 	public String getFullName() {
 		return name.get();
@@ -155,6 +160,10 @@ public class RaidItem extends BaseStatsItem {
 
 	public SimpleIntegerProperty pctEffectiveProperty() {
 		return pctEffective;
+	}
+
+	public SimpleIntegerProperty gearRatingProperty() {
+		return gearRating;
 	}
 
 }

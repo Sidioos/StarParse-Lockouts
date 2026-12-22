@@ -45,6 +45,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableColumn.SortType;
 import javafx.scene.control.TableRow;
@@ -91,7 +92,7 @@ public class RaidPresenter extends BaseCombatLogPresenter {
 	@FXML
 	private TableColumn<RaidItem, String> nameCol;
 	@FXML
-	private TableColumn<RaidItem, Integer> damageCol, dpsCol, raidThreatCol, tpsCol, damageTakenCol, dtpsCol, apsCol,
+	private TableColumn<RaidItem, Integer> gearRatingCol, damageCol, dpsCol, raidThreatCol, tpsCol, damageTakenCol, dtpsCol, apsCol,
 			healingCol, hpsCol, ehpsCol, pctEffCol, shieldingCol, spsCol, raidTimeCol, rankCol;
 
 	@FXML
@@ -198,6 +199,7 @@ public class RaidPresenter extends BaseCombatLogPresenter {
 		nameCol.setCellValueFactory(new PropertyValueFactory<>("name"));
 		raidTimeCol.setCellValueFactory(new PropertyValueFactory<>("time"));
 
+		gearRatingCol.setCellValueFactory(new PropertyValueFactory<>("gearRating"));
 		damageCol.setCellValueFactory(new PropertyValueFactory<>("damage"));
 		dpsCol.setCellValueFactory(new PropertyValueFactory<>("dps"));
 		raidThreatCol.setCellValueFactory(new PropertyValueFactory<>("threat"));
@@ -215,6 +217,18 @@ public class RaidPresenter extends BaseCombatLogPresenter {
 
 		nameCol.setCellFactory(new CharacterCellFactory<>(() -> context));
 		raidTimeCol.setCellFactory(new RaidTimeCellFactory());
+		gearRatingCol.setCellFactory(col -> new TableCell<RaidItem, Integer>() {
+			@Override
+			protected void updateItem(final Integer gearRating, final boolean empty) {
+				super.updateItem(gearRating, empty);
+				if (empty || gearRating == null || gearRating <= 0) {
+					setText(null);
+				} else {
+					setText(String.valueOf(gearRating));
+				}
+				setAlignment(Pos.CENTER_RIGHT);
+			}
+		});
 
 		damageCol.setCellFactory(new NumberCellFactory<>(false, "damage-dealt", true));
 		dpsCol.setCellFactory(new NumberCellFactory<>(false, "damage-dealt"));
@@ -782,6 +796,7 @@ public class RaidPresenter extends BaseCombatLogPresenter {
 					null,
 					totals.tick,
 					null,
+					null,
 					null
 			));
 			totalsItem.shielding.set(totals.shielding);
@@ -828,6 +843,11 @@ public class RaidPresenter extends BaseCombatLogPresenter {
 
 		item.setMessage(message);
 		item.name.set(message.getCharacterName());
+		Integer gearRating = message.getGearRating();
+		if (gearRating == null && context != null) {
+			gearRating = context.getGearRating(Format.getRealNameEvenForFakePlayer(message.getCharacterName()));
+		}
+		item.gearRating.set(gearRating != null ? gearRating : 0);
 		item.damage.set(message.getCombatStats().getDamage());
 		item.dps.set(message.getCombatStats().getDps());
 		item.threat.set(message.getCombatStats().getThreat());

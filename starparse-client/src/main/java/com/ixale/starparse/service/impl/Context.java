@@ -134,6 +134,18 @@ public class Context {
 		return actors;
 	}
 
+	public Integer getGearRating(final String name) {
+		if (name == null) {
+			return null;
+		}
+		for (final Actor a : actors.values()) {
+			if (name.equals(a.getName())) {
+				return a.getGearRating();
+			}
+		}
+		return null;
+	}
+
 	public CombatSelection getCombatSelection() {
 		if (tickFrom == null && tickTo == null) {
 			return null;

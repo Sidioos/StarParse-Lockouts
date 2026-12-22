@@ -34,6 +34,7 @@ public class Actor extends Entity implements Comparable<Actor> {
 	private Long timeFrom, timeTo;
 	private Boolean isHostile;
 	private CharacterDiscipline discipline;
+	private Integer gearRating;
 
 	public enum Role {
 		SOURCE, TARGET
@@ -105,6 +106,14 @@ public class Actor extends Entity implements Comparable<Actor> {
 
 	public void setDiscipline(final CharacterDiscipline discipline) {
 		this.discipline = discipline;
+	}
+
+	public Integer getGearRating() {
+		return gearRating;
+	}
+
+	public void setGearRating(final Integer gearRating) {
+		this.gearRating = gearRating;
 	}
 
 	public String toString() {
