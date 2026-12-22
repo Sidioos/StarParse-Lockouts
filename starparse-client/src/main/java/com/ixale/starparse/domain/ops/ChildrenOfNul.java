@@ -8,14 +8,15 @@ import com.ixale.starparse.domain.RaidBossName;
 /**
  * Children of Nul, added in game update 8.0.
  *
- * The client uses the same boss entity GUIDs for Story and Veteran 8-player
- * difficulties, so the shared GUIDs are registered as SM 8m confident IDs.
- * Veteran 8m is still distinguished through the combat instance mode (the
- * parser resolves the same GUID to the HM 8m RaidBoss instance).
+ * Most boss entity GUIDs are shared between Story and Veteran 8-player
+ * difficulties and are registered as SM 8m confident IDs (Veteran 8m then
+ * resolves through the combat instance mode). Kenox Oro uses a separate
+ * Veteran/HM entity GUID in the current live logs.
  */
 public class ChildrenOfNul extends Raid {
 
 	private static final long KENOX_ORO = 4922389003501568L,
+			KENOX_ORO_HM = 5093586399920128L,
 			FORCE_EXPERIMENT_V0R = 4932512241418240L,
 			DARK_CHILD_OF_NUL = 4946333446176768L,
 			LIGHT_CHILD_OF_NUL = 4946329151209472L,
@@ -27,11 +28,10 @@ public class ChildrenOfNul extends Raid {
 		super("Children of Nul");
 
 		RaidBoss.add(this, RaidBossName.KenoxOro,
-				new long[]{KENOX_ORO}, // SM 8m / HM 8m share the entity GUID
+				new long[]{KENOX_ORO}, // SM 8m
 				null, // SM 16m
-				null, // HM 8m (resolved via instance mode)
-				null, // HM 16m
-				null);
+				new long[]{KENOX_ORO_HM}, // HM 8m
+				null); // HM 16m
 
 		RaidBoss.add(this, RaidBossName.ForceExperimentV0R,
 				new long[]{FORCE_EXPERIMENT_V0R}, // SM 8m / HM 8m
@@ -55,6 +55,7 @@ public class ChildrenOfNul extends Raid {
 				null);
 
 		npcs.put(KENOX_ORO, new Npc(NpcType.boss_raid));
+		npcs.put(KENOX_ORO_HM, new Npc(NpcType.boss_raid));
 		npcs.put(FORCE_EXPERIMENT_V0R, new Npc(NpcType.boss_raid));
 		npcs.put(DARK_CHILD_OF_NUL, new Npc(NpcType.boss_raid));
 		npcs.put(LIGHT_CHILD_OF_NUL, new Npc(NpcType.boss_raid));
